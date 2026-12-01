@@ -57,7 +57,10 @@ En cada respuesta tienes que llenar el campo "oportunidades" con los productos d
 
   const productsSection = products.length > 0
     ? `\nPRODUCTOS QUE MANEJO (usa el id tal cual para oportunidades y productos detectados):\n${products.map(p =>
-        `- [id: ${p.id}] ${p.name} · $${Number(p.price).toLocaleString()} ${p.currency || 'USD'}${p.durationDays ? ` · Dura ${p.durationDays} días` : ''}${p.problemTags?.length ? ` · Resuelve: ${p.problemTags.join(', ')}` : ''}`
+        // La descripción no llegaba al agente: un rango de precio o una
+        // condición («el precio final se define en la valoración») escritos
+        // ahí no existían para él, y citaba el número suelto como precio cerrado.
+        `- [id: ${p.id}] ${p.name} · $${Number(p.price).toLocaleString()} ${p.currency || 'USD'}${p.durationDays ? ` · Dura ${p.durationDays} días` : ''}${p.problemTags?.length ? ` · Resuelve: ${p.problemTags.join(', ')}` : ''}${p.description?.trim() ? `\n  ${p.description.trim().replace(/\s+/g, ' ').slice(0, 500)}` : ''}`
       ).join('\n')}`
     : '\nNo tienes catálogo de productos cargado, así que manda la lista de oportunidades vacía.'
 
@@ -235,7 +238,8 @@ Responde SIEMPRE llamando a la herramienta "responder". No escribas texto suelto
 - "detectedProductId": id del producto si mostró interés en uno específico, null si no
 - "detectedPipelineId": id del flujo si lograste identificarlo (solo en modo routing), null si no
 - "shareResources": ids de los recursos de tipo archivo, imagen o video que deben adjuntarse en este mensaje. Vacío si no corresponde ninguno.
-- "pideCitaSinAgendar": true si el lead pidió una cita, reunión o videollamada (o moverla o cancelarla) y no quedó agendada en este turno.` },
+- "pideCitaSinAgendar": true si el lead pidió una cita, reunión o videollamada (o moverla o cancelarla) y no quedó agendada en este turno.
+- "pasarAPersona": el motivo, en una línea, cuando esta conversación necesita a una persona del equipo ahora mismo; null si no. Úsalo cuando tus instrucciones te digan que pases la conversación a una persona. Es lo único que de verdad avisa al equipo: decirle al lead «te paso con alguien» sin llenarlo no le llega a nadie.` },
   ]
 }
 
@@ -327,7 +331,10 @@ const AGENDAR_CITA = {
  * Antes el agente recibía «No hay horarios libres, ofrece otro día», probaba
  * otro y otro, y a la tercera se le cortaba: terminaba disculpándose y
  * mandando al paciente a llamar, cuando el lunes siguiente había lugar. */
-const DIAS_HACIA_ADELANTE = 21
+/* 60 y no 21: cuando el doctor se ausenta semana y media, tres semanas de
+ * margen se quedaban cortas. La regla de la clínica es que siempre se agenda,
+ * aunque sea el mes siguiente, y nunca se manda a llamar. */
+const DIAS_HACIA_ADELANTE = 60
 async function agendaDesde(orgId, { fecha, duracion, pipelineId, leadId }, ctx) {
   const { disponibilidadRango } = require('./lib/agenda')
   const { dias, tz, buffer, duracion: dura } = await disponibilidadRango(db, orgId, {
@@ -354,13 +361,13 @@ async function agendaDesde(orgId, { fecha, duracion, pipelineId, leadId }, ctx) 
       seen: false,
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
     }).catch(() => {})
-    return `No hay ningún horario libre en las próximas tres semanas. Eso es un problema de la agenda, no del lead: ya se avisó al equipo. Dile que una persona le confirma el horario hoy mismo, sin disculparte de más, y marca pideCitaSinAgendar.`
+    return `No hay ningún horario libre en los próximos dos meses. Eso es un problema de la agenda, no del lead: ya se avisó al equipo. Dile que una persona le confirma el horario hoy mismo, sin disculparte de más, y marca pideCitaSinAgendar.`
   }
 
   const lista = siguientes
     .map(d => `${d.nombre} (${d.fecha}): ${d.slots.slice(0, 6).map(x => x.hora).join(', ')}`)
     .join('; ')
-  return `El ${pedido.nombre} no hay lugar: ${pedido.motivo?.texto || 'está completo'}. Siguientes días con lugar (zona ${tz}): ${lista}. Ofrécele dos o tres de estos horarios de una vez, en positivo, sin disculparte y sin mandarlo a llamar.`
+  return `El ${pedido.nombre} no hay lugar: ${pedido.motivo?.texto || 'está completo'}. Siguientes días con lugar (zona ${tz}): ${lista}. Ofrécele dos o tres de estos horarios de una vez, en positivo, sin disculparte y sin mandarlo a llamar. Aunque la fecha quede lejos, agéndala: siempre es mejor una cita confirmada que un teléfono.`
 }
 
 async function ejecutarHerramienta(nombre, input, ctx) {
@@ -682,6 +689,12 @@ const RESPONSE_TOOL = {
         type: 'boolean',
         description: 'true si el lead pidió agendar, mover o cancelar una cita o reunión y en este turno NO quedó agendada con agendar_cita. false en cualquier otro caso.',
       },
+      // Igual que pideCitaSinAgendar: sin este campo el agente podía decir
+      // «te paso con una persona» y no se enteraba nadie.
+      pasarAPersona: {
+        type: ['string', 'null'],
+        description: 'Motivo en una línea si la conversación necesita a una persona del equipo ahora (urgencia, una pregunta que no está en tu base, pide llamada o no puede leer). null en cualquier otro caso.',
+      },
       telefonoDelLead: {
         type: ['string', 'null'],
         description: 'El teléfono que el lead dio en ESTE mensaje, tal como lo escribió. null si no dio ninguno, o si ya lo tenías de antes.',
@@ -690,7 +703,7 @@ const RESPONSE_TOOL = {
     required: [
       'response', 'scoring', 'profileB', 'profileBReason', 'suggestHandoff',
       'suggestHandoffReason', 'detectedProductId', 'detectedPipelineId', 'shareResources',
-      'oportunidades', 'telefonoDelLead', 'pideCitaSinAgendar',
+      'oportunidades', 'telefonoDelLead', 'pideCitaSinAgendar', 'pasarAPersona',
     ],
     additionalProperties: false,
   },
@@ -1461,6 +1474,47 @@ async function chatWithAssistant(orgId, leadId, message, testPipelineId = null, 
         console.log(`[agent] cita solicitada sin agendar: aviso creado para ${leadId}`)
       } catch (e) {
         console.warn('[agent] no se pudo crear el aviso de cita solicitada:', e.message)
+      }
+    }
+
+    /* La conversación necesita a una persona: urgencia, una pregunta fuera de
+     * la base, alguien que no puede leer. Queda en el historial, llega un aviso
+     * al responsable (o al equipo si no tiene) y el lead pasa a Handoff, donde
+     * el equipo lo ve. El agente sigue contestando en papel de apoyo. */
+    const motivoPersona = String(parsed.pasarAPersona || '').trim()
+    if (leadId !== 'test' && motivoPersona) {
+      try {
+        const refLead = db.collection('organizations').doc(orgId).collection('leads').doc(leadId)
+        const lead = (await refLead.get()).data() || {}
+        const nombre = lead.name || leadContext?.name || 'Un lead'
+        await refLead.collection('interactions').add({
+          type: 'note',
+          content: `El agente pide a una persona: ${motivoPersona.slice(0, 300)}. Último mensaje: "${String(message || '').slice(0, 300)}"`,
+          porAgente: true,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        })
+        await db.collection('organizations').doc(orgId).collection('alerts').add({
+          type: 'pasar_a_persona',
+          leadId,
+          leadName: nombre,
+          assignedTo: lead.assignedTo || null,
+          message: `${nombre} necesita a una persona: ${motivoPersona.slice(0, 200)}`,
+          seen: false,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        })
+        const parche = { pidePersona: { motivo: motivoPersona.slice(0, 300), en: admin.firestore.FieldValue.serverTimestamp() } }
+        if (!lead.systemStage || lead.systemStage === 'cold') {
+          Object.assign(parche, {
+            systemStage: 'handoff',
+            systemStageAt: admin.firestore.FieldValue.serverTimestamp(),
+            stageId: null,
+            handoffAt: admin.firestore.FieldValue.serverTimestamp(),
+          })
+        }
+        await refLead.update(parche)
+        console.log(`[agent] pasa a una persona: ${leadId} — ${motivoPersona.slice(0, 120)}`)
+      } catch (e) {
+        console.warn('[agent] no se pudo pasar a una persona:', e.message)
       }
     }
 
