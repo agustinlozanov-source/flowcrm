@@ -1,0 +1,122 @@
+# Protocolo de demos
+
+En la demo no se enseña el CRM: se enseña el negocio del prospecto funcionando.
+Que vea a su cliente entrar, al agente contestarle con sus productos y sus
+precios, y a su equipo con tareas al día siguiente.
+
+Decidido el 1 de diciembre de 2026. Hay un número de WhatsApp asignado solo a
+demos.
+
+## Los tres momentos
+
+### 1. Antes: el diagnóstico (24 a 48 horas antes)
+
+Sin diagnóstico no hay demo. Es el primer filtro de interés y es lo que llena
+la demo con sus datos.
+
+1. Nombre del negocio y ciudad.
+2. Giro (clínica, colegio, multinivel, otro).
+3. De 3 a 5 productos o servicios con su precio.
+4. Canal por donde más le escriben.
+5. Cuántos mensajes o interesados le llegan al mes.
+6. Cuántas personas los atienden.
+7. Ticket promedio.
+8. Cuántos de cada 10 interesados terminan comprando, aunque sea a ojo.
+9. Dónde siente que se le caen las ventas.
+10. Quién decide la compra y si va a estar en la demo.
+
+### 2. La demo: 30 minutos
+
+Asisten quien decide y quien atiende los mensajes hoy.
+
+| Min | Qué pasa |
+|---|---|
+| 0–3 | Su problema en sus números, sacado del diagnóstico. |
+| 3–8 | **El momento que vende**: el prospecto escribe por WhatsApp, desde su celular, al número de demo. El agente le contesta como su negocio y su lead aparece en vivo en la pantalla. |
+| 8–18 | La vida de un lead: etapas, paso a una persona, cita, oportunidad con monto. |
+| 18–25 | La gerencia: Gerente y Scorecard con sus datos de prueba. Lo que su equipo haría mañana y cuánto se le va con su volumen. |
+| 25–30 | Siguiente paso: los tres caminos y fecha de arranque. |
+
+### 3. Después: 7 días de demo viva
+
+Su equipo puede escribirle al agente y moverse por la cuenta. Seguimiento el día
+2 y el día 6. Al día 14 se borran sus datos.
+
+## La cuenta de demo
+
+Una sola organización, «Demo FlowHub», con el número de demo conectado y un
+embudo por giro. Antes de cada demo:
+
+1. Se elige qué embudo recibe los mensajes del número de demo (el `ruteo` de la
+   organización). Ese día el número contesta como ese giro.
+2. Se personaliza el embudo con el diagnóstico: nombre del negocio, productos y
+   precios, nombre del agente. Son unos 15 minutos.
+3. Se confirma que los datos de prueba del giro estén frescos (fechas de esta
+   semana).
+
+El botón «Crear demo desde diagnóstico» se construye después de 3 o 4 demos
+hechas a mano, cuando sepamos qué datos sí importan.
+
+## Las tres plantillas
+
+Cada plantilla trae: embudo, scoring, productos de ejemplo, instrucciones del
+agente, unos 80 leads ficticios con conversaciones del giro, y problemas
+sembrados a propósito para que el Gerente tenga qué señalar.
+
+### Médicos de élite
+
+**Por qué compran:** estatus. Quieren que su consultorio se sienta del nivel de
+su consulta.
+
+- **Embudo**: Primer contacto → Calificado → Cita agendada → Asistió →
+  Tratamiento o cirugía.
+- **Productos**: consulta, 3 o 4 estudios, 2 o 3 cirugías con rango de precio.
+- **Agente**: trato de concierge, breve y cálido. Agenda solo, sin mandar a
+  llamar. Pasa a una persona las urgencias.
+- **Problemas sembrados**: pacientes que asistieron y no regresaron por su
+  cirugía, citas sin marcar, gente que preguntó precio y nadie siguió.
+- **Lo que hay que remarcar**: la cita se agenda en un minuto, a cualquier hora,
+  con la imagen de un consultorio de primer nivel. Y el dinero que hay en los
+  que asistieron y no se operaron.
+
+### Colegios privados
+
+**Por qué compran:** estatus, y la temporada de inscripciones. Hay que verlos por
+partida doble.
+
+- **Dos embudos**:
+  - Admisiones (familias nuevas): Informes → Visita al plantel → Examen o
+    entrevista → Inscripción.
+  - Familias actuales: Reinscripción → Servicios adicionales (transporte,
+    actividades, cursos de verano).
+- **Agente**: da informes, agenda la visita al plantel y contesta dudas de
+  familias actuales sin saturar a la recepción.
+- **Problemas sembrados**: familias que visitaron y no se inscribieron, familias
+  actuales que no han confirmado reinscripción.
+- **Lo que hay que remarcar**: el flujo de mensajes es bajo casi todo el año y
+  explota en temporada. El valor está en no perder ninguna familia en ese pico,
+  y en la reinscripción, que es dinero que ya tienen y pueden perder.
+
+### Ejecutivos de multinivel (salud y suplementos)
+
+**Por qué compran:** un testimonio genera una avalancha de mensajes y hoy los
+contestan a mano, tarde y sin orden.
+
+- **Dos caminos en el mismo embudo**: quien quiere comprar el producto y quien
+  quiere el negocio. El agente distingue al segundo (perfil de distribuidor) y lo
+  pasa a una persona.
+- **Agente**: rápido, cálido, sin promesas de salud. **Nunca afirma que un
+  producto cura, trata o previene una enfermedad.**
+- **Trafficker**: cada publicación con su código, para ver qué testimonio trajo
+  ventas.
+- **Problemas sembrados**: 40 mensajes de una misma publicación, la mitad sin
+  respuesta; prospectos de negocio mezclados con compradores.
+- **Lo que hay que remarcar**: la avalancha contestada en segundos, y saber qué
+  publicación vendió.
+
+## Pendientes
+
+- Conectar el número de demo a la organización «Demo FlowHub».
+- Escribir las conversaciones ficticias de cada giro (modelo económico, por
+  centavos).
+- Montar el diagnóstico como formulario en la landing.
