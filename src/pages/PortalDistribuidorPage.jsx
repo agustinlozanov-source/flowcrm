@@ -503,6 +503,10 @@ export default function PortalDistribuidorPage() {
           <button className={`p-nav-item ${activePage === 'academia' ? 'active' : ''}`} onClick={nav('academia')}><BookOpen />Academia</button>
           <button className={`p-nav-item ${activePage === 'bolsa' ? 'active' : ''}`} onClick={nav('bolsa')}><Gift />La bolsa</button>
           <button className={`p-nav-item ${activePage === 'tienda' ? 'active' : ''}`} onClick={nav('tienda')}><ShoppingBag />Tienda Flow Hub</button>
+          {/* El correo @flowhub.team vive en el portal de Flow Hub (otro
+              sistema, sobre Supabase): aquí solo se abre. Cuando la v2 junte
+              los dos, este enlace se vuelve una sección más. */}
+          <a className="p-nav-item" href="https://portal.flowhub.team/correo/" target="_blank" rel="noopener noreferrer"><Mail />Mi correo</a>
         </nav>
 
         <div className="p-sidebar-bottom">
