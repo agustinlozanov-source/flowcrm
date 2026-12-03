@@ -19,12 +19,12 @@ import { useTeam } from '@/hooks/useTeam'
 import { partirCSV, armarCSV, descargarTexto, normalizar } from '@/lib/csv'
 import {
   REVISION, ESTADOS_MX, PROSPECTO_VACIO, UMBRAL_INGRESO, COLUMNAS_PROSPECTOS, CALCULO_VACIO,
-  nombreRevision, pideMotivo, faltantes, cedulaValida, filaAProspecto,
+  nombreRevision, pideMotivo, faltantes, cedulaValida, filaAProspecto, prospectoAFila,
   todasLasEspecialidades, slugEspecialidad, calcularIngreso, GUIA_OCUPACION, DONDE_BUSCAR,
 } from '@/lib/prospeccion'
 import {
   useProspectos, useAjustesProspeccion, useEmbudos, useInvitaciones, buscarRepetidos, crearProspecto,
-  actualizarProspecto, pasarAEmbudo, Repetido,
+  actualizarProspecto, asignarProspectos, pasarAEmbudo, Repetido,
 } from '@/features/prospeccion/useProspectos'
 
 const TONO = {
@@ -36,6 +36,10 @@ const tonoDe = (rev) => TONO[REVISION.find(r => r.id === rev)?.tono] || TONO.amb
 const pesos = (n) => (Number(n) ? '$' + Math.round(Number(n)).toLocaleString('es-MX') : '—')
 const ms = (t) => (t?.toMillis ? t.toMillis() : 0)
 const esHoy = (t) => { const m = ms(t); return m && new Date(m).toDateString() === new Date().toDateString() }
+
+// Filtros de responsable que no son una persona.
+const SIN_RESP = '__sin'
+const YA_NO_ESTA = '__ya_no'
 
 export default function Prospeccion() {
   const { org, user } = useAuthStore()
@@ -69,21 +73,52 @@ export default function Prospeccion() {
   const [importando, setImportando] = useState(false)
   const [configurando, setConfigurando] = useState(false)
   const [invitar, setInvitar] = useState(null)
+  const [marcados, setMarcados] = useState(() => new Set())
+  const [asignarA, setAsignarA] = useState('')
+  const [asignando, setAsignando] = useState(false)
 
   const nombreDe = (uid) => members.find(m => m.id === uid)?.name || (uid ? 'Alguien que ya no está' : 'Sin responsable')
+
+  const activos = useMemo(() => members.filter(m => m.active !== false), [members])
 
   const visibles = useMemo(() => {
     const q = normalizar(buscar)
     const filtrados = (lista || []).filter(p =>
       (!fEsp || p.especialidad === fEsp) &&
       (!fRev || p.revision === fRev) &&
-      (!fResp || p.responsable === fResp) &&
+      (!fResp || (fResp === SIN_RESP ? !p.responsable : fResp === YA_NO_ESTA ? p.responsable && !activos.some(m => m.id === p.responsable) : p.responsable === fResp)) &&
       (!fEstado || p.estado === fEstado) &&
       (!q || normalizar([p.nombre, p.cedula, p.ciudad, p.atiende].join(' ')).includes(q)))
     if (orden !== 'interes') return filtrados
     const puntos = (p) => interesDe(invitaciones[p.id])?.puntos ?? -1
     return filtrados.sort((a, b) => puntos(b) - puntos(a))
-  }, [lista, buscar, fEsp, fRev, fResp, fEstado, orden, invitaciones])
+  }, [lista, buscar, fEsp, fRev, fResp, fEstado, orden, invitaciones, activos])
+
+  /* Solo cuentan los que se ven: cambiar un filtro no deja médicos marcados a
+   * escondidas que después se reasignen sin querer. */
+  const elegidos = visibles.filter(p => marcados.has(p.id))
+  const todos = visibles.length > 0 && elegidos.length === visibles.length
+  const marcar = (id) => setMarcados(s => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n })
+
+  const asignar = async () => {
+    setAsignando(true)
+    try {
+      const a = asignarA === SIN_RESP ? '' : asignarA
+      await asignarProspectos(orgId, elegidos.map(p => p.id), a, user?.uid)
+      toast.success(`${elegidos.length} ${elegidos.length === 1 ? 'médico' : 'médicos'} → ${nombreDe(a)}`)
+      setMarcados(new Set())
+      setAsignarA('')
+    } catch (e) { toast.error(`No se pudo asignar: ${e.message}`) }
+    setAsignando(false)
+  }
+
+  const exportar = () => {
+    const filas = elegidos.length ? elegidos : visibles
+    descargarTexto(`medicos-${new Date().toLocaleDateString('sv-SE')}.csv`, armarCSV(
+      [...COLUMNAS_PROSPECTOS.map(c => c[1]), 'Nombre del responsable', 'Interés (0 a 100)'],
+      filas.map(p => [...prospectoAFila(p, { miembros: members, especialidades }), p.responsable ? nombreDe(p.responsable) : '', interesDe(invitaciones[p.id])?.puntos ?? '']),
+    ))
+  }
 
   const conteo = useMemo(() => {
     const c = { total: lista?.length || 0, aceptado: 0, pendiente: 0, descartado: 0, enEmbudo: 0 }
@@ -122,6 +157,10 @@ export default function Prospeccion() {
           <button onClick={() => setImportando(true)} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn border border-border text-[13px] font-semibold hover:bg-surface-2">
             <Upload size={15} /> Importar
           </button>
+          <button onClick={exportar} disabled={!visibles.length} title="Los seleccionados; si no hay, todos los que se ven en la lista"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn border border-border text-[13px] font-semibold hover:bg-surface-2 disabled:opacity-40">
+            <Download size={15} /> Exportar{elegidos.length > 0 && ` (${elegidos.length})`}
+          </button>
           <button onClick={() => setAbierto('nuevo')} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-btn bg-primary text-white text-[13px] font-bold">
             <Plus size={15} /> Nuevo médico
           </button>
@@ -149,8 +188,8 @@ export default function Prospeccion() {
       {hoy.length > 0 && (
         <div className="flex gap-2 overflow-x-auto pb-1 mb-4">
           {hoy.map(x => (
-            <button key={x.quien} onClick={() => setFResp(fResp === x.quien ? '' : x.quien)}
-              className={clsx('shrink-0 text-left bg-surface border rounded-card px-3.5 py-2.5', fResp === x.quien ? 'border-primary' : 'border-border')}>
+            <button key={x.quien} onClick={() => setFResp(fResp === (x.quien || SIN_RESP) ? '' : x.quien || SIN_RESP)}
+              className={clsx('shrink-0 text-left bg-surface border rounded-card px-3.5 py-2.5', fResp === (x.quien || SIN_RESP) ? 'border-primary' : 'border-border')}>
               <div className="text-[12.5px] font-semibold text-primary">{nombreDe(x.quien)}</div>
               <div className="text-[11.5px] text-secondary"><b className="text-primary">{x.nuevos}</b> hoy · {x.aceptados} aceptados · {x.total} en total</div>
             </button>
@@ -174,6 +213,8 @@ export default function Prospeccion() {
         </select>
         <select value={fResp} onChange={e => setFResp(e.target.value)} className="input !w-auto text-[13px]" aria-label="Responsable">
           <option value="">Todo el equipo</option>
+          <option value={SIN_RESP}>Sin responsable</option>
+          <option value={YA_NO_ESTA}>De quien ya no está</option>
           {members.map(m => <option key={m.id} value={m.id}>{m.name || m.email}</option>)}
         </select>
         <select value={orden} onChange={e => setOrden(e.target.value)} className="input !w-auto text-[13px]" aria-label="Orden">
@@ -184,21 +225,47 @@ export default function Prospeccion() {
 
       {error && <p className="mb-3 rounded-card bg-red-50 text-red-700 text-[13px] px-3 py-2">No se pudo leer la base: {error}</p>}
 
+      {/* Asignar a varios */}
+      <div className={clsx('mb-3 flex flex-wrap items-center gap-2 rounded-card border px-3 py-2 text-[13px]', elegidos.length ? 'border-primary bg-surface' : 'border-border bg-surface-2')}>
+        <span className="text-secondary">
+          {elegidos.length ? <><b className="text-primary">{elegidos.length.toLocaleString('es-MX')}</b> {elegidos.length === 1 ? 'seleccionado' : 'seleccionados'}</> : 'Selecciona médicos en la lista para reasignarlos'}
+        </span>
+        <span className="flex-1" />
+        <label className="flex items-center gap-2 font-semibold text-primary">
+          Asignar a
+          <select value={asignarA} onChange={e => setAsignarA(e.target.value)} disabled={!elegidos.length} className="input !w-auto text-[13px] disabled:opacity-50">
+            <option value="">Elige a alguien</option>
+            {activos.map(m => <option key={m.id} value={m.id}>{m.name || m.email}</option>)}
+            <option value={SIN_RESP}>Sin responsable</option>
+          </select>
+        </label>
+        <button onClick={asignar} disabled={!elegidos.length || !asignarA || asignando} className="px-3.5 py-2 rounded-btn bg-primary text-white text-[13px] font-bold disabled:opacity-40">
+          {asignando ? 'Asignando…' : 'Asignar'}
+        </button>
+      </div>
+
       {/* Lista */}
       <div className="bg-surface border border-border rounded-card shadow-card overflow-x-auto">
         <table className="w-full text-[13px]">
           <thead>
             <tr className="text-left text-[11.5px] text-secondary border-b border-border">
+              <th className="w-10 pl-4 py-2.5">
+                <input type="checkbox" className="size-4 align-middle" aria-label="Seleccionar todos los de la lista" checked={todos}
+                  onChange={() => setMarcados(todos ? new Set() : new Set(visibles.map(p => p.id)))} />
+              </th>
               {['Médico', 'Especialidad', 'Ciudad', 'Cédula', 'Ingreso estimado', 'Revisión', 'Responsable', 'Invitación'].map(h => <th key={h} className="px-3 py-2.5 font-semibold">{h}</th>)}
             </tr>
           </thead>
           <tbody>
             {lista === null ? (
-              <tr><td colSpan={8} className="px-3 py-10 text-center text-tertiary">Cargando…</td></tr>
+              <tr><td colSpan={9} className="px-3 py-10 text-center text-tertiary">Cargando…</td></tr>
             ) : visibles.length === 0 ? (
-              <tr><td colSpan={8} className="px-3 py-10 text-center text-tertiary">{lista.length ? 'Nadie coincide con los filtros.' : 'La base está vacía. Da de alta al primer médico o importa un archivo.'}</td></tr>
+              <tr><td colSpan={9} className="px-3 py-10 text-center text-tertiary">{lista.length ? 'Nadie coincide con los filtros.' : 'La base está vacía. Da de alta al primer médico o importa un archivo.'}</td></tr>
             ) : visibles.map(p => (
               <tr key={p.id} onClick={() => setAbierto(p)} className="border-b border-border last:border-0 hover:bg-surface-2 cursor-pointer">
+                <td className="w-10 pl-4 py-2.5 cursor-default" onClick={e => e.stopPropagation()}>
+                  <input type="checkbox" className="size-4 align-middle" aria-label={`Seleccionar a ${p.nombre}`} checked={marcados.has(p.id)} onChange={() => marcar(p.id)} />
+                </td>
                 <td className="px-3 py-2.5">
                   <div className="font-semibold text-primary">{p.nombre}</div>
                   {p.atiende && <div className="text-[11.5px] text-tertiary truncate max-w-[260px]">{p.atiende}</div>}
@@ -248,7 +315,7 @@ export default function Prospeccion() {
           cerrar={() => setAbierto(null)}
         />
       )}
-      {importando && <Importar orgId={orgId} uid={user?.uid} members={members} responsables={responsables} cerrar={() => setImportando(false)} />}
+      {importando && <Importar orgId={orgId} uid={user?.uid} members={members} especialidades={especialidades} responsables={responsables} cerrar={() => setImportando(false)} />}
       {configurando && <Ajustes members={members} especialidades={especialidades} mapa={responsables} umbral={umbral} guardar={ajustes.guardar} cerrar={() => setConfigurando(false)} />}
       {invitar && <EditorInvitacion orgId={orgId} uid={user?.uid} prospecto={{ ...invitar, especialidadNombre: nombreEsp(invitar.especialidad) }} cerrar={() => setInvitar(null)} />}
     </div>
@@ -715,14 +782,14 @@ function Ajustes({ members, especialidades, mapa, umbral, guardar, cerrar }) {
 
 /* ── Importar ──────────────────────────────────────────────────────────── */
 
-function Importar({ orgId, uid, members, responsables, cerrar }) {
+function Importar({ orgId, uid, members, especialidades, responsables, cerrar }) {
   const [filas, setFilas] = useState(null)
   const [avance, setAvance] = useState(null)
 
   const plantilla = () => descargarTexto('prospectos-plantilla.csv', armarCSV(COLUMNAS_PROSPECTOS.map(c => c[0]), [[
     'Dra. Ana López Ruiz', 'Oftalmología', 'Nuevo León', 'Monterrey', '12345678', 'sí', 'Hospital Ejemplo',
     '', '81 0000 0000', '', '81 1111 1111', 'https://ejemplo.com', '', '', '', 'https://www.doctoralia.com.mx/…',
-    '3500000', '4 médicos × 18 consultas × $1,500 × 22 días', 'https://…', 'aceptado', '', '',
+    '3500000', '4 médicos × 18 consultas × $1,500 × 22 días', 'https://…', '', '', 'aceptado', '', '', 'Dra.', '',
   ]]))
 
   const leer = async (archivo) => {
@@ -734,7 +801,7 @@ function Importar({ orgId, uid, members, responsables, cerrar }) {
     })
     const leidas = resto.filter(f => f.some(c => String(c).trim())).map(f => {
       const fila = Object.fromEntries(claves.map((k, i) => [k, f[i]]))
-      const r = filaAProspecto(fila, members)
+      const r = filaAProspecto(fila, members, especialidades)
       if (!r.p.responsable) r.p.responsable = responsables[r.p.especialidad] || ''
       return r
     })

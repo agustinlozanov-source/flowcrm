@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import {
   addDoc, collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query,
-  runTransaction, serverTimestamp, setDoc, updateDoc, where,
+  runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch,
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import { cedulaValida, claveNombre, claveTelefono, idPorCedula, limpiarCedula, nombreEspecialidad } from '@/lib/prospeccion'
@@ -139,6 +139,17 @@ export async function actualizarProspecto(orgId, id, p) {
   delete datos.creadoPor
   delete datos.creadoEn
   await updateDoc(doc(col(orgId), id), datos)
+}
+
+/** Cambia de responsable a muchos a la vez. No toca `actualizadoEn`: reasignar
+ *  no es trabajar al médico, y movería toda la lista de orden. */
+export async function asignarProspectos(orgId, ids, responsable, uid) {
+  // Firestore acepta hasta 500 cambios por lote.
+  for (let i = 0; i < ids.length; i += 400) {
+    const lote = writeBatch(db)
+    ids.slice(i, i + 400).forEach(id => lote.update(doc(col(orgId), id), { responsable, asignadoEn: serverTimestamp(), asignadoPor: uid || null }))
+    await lote.commit()
+  }
 }
 
 /* Pasar a embudo: aquí, y solo aquí, un prospecto se vuelve lead. Se crea en

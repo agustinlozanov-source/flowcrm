@@ -212,7 +212,27 @@ export const COLUMNAS_PROSPECTOS = [
   ['revision', 'Revisión (aceptado/pendiente/descartado)'],
   ['motivo', 'Motivo'],
   ['responsable', 'Correo del responsable'],
+  ['tratamiento', 'Tratamiento (Dr./Dra.)'],
+  ['notas', 'Notas'],
 ]
+
+/** Un prospecto → su fila, en el orden de COLUMNAS_PROSPECTOS. Es el camino de
+ *  regreso de `filaAProspecto`: lo que se exporta se puede volver a importar. */
+export function prospectoAFila(p, { miembros = [], especialidades = [] } = {}) {
+  const v = {
+    ...p,
+    especialidad: especialidades.find(e => e.id === p.especialidad)?.nombre || nombreEspecialidad(p.especialidad),
+    cedula_validada: p.cedulaValidada ? 'sí' : 'no',
+    telefono_clinica: p.telefonoClinica,
+    ingreso_mensual: p.ingresoMensual,
+    ingreso_como: p.ingresoComo,
+    fuente_sep: p.fuenteSep,
+    fuente_maps: p.fuenteMaps,
+    fuentes: (p.fuentesOtras || []).map(f => f.url).filter(Boolean).join(' '),
+    responsable: miembros.find(m => m.id === p.responsable)?.email || '',
+  }
+  return COLUMNAS_PROSPECTOS.map(([k]) => v[k] ?? '')
+}
 
 const siNo = (v) => /^(s[ií]|si|yes|y|1|true|x)$/i.test(String(v || '').trim())
 
@@ -228,7 +248,7 @@ function especialidadDe(v) {
 }
 
 /** Una fila del CSV → prospecto. Devuelve también los problemas de esa fila. */
-export function filaAProspecto(fila, miembros = []) {
+export function filaAProspecto(fila, miembros = [], especialidades = []) {
   const v = (k) => String(fila[k] ?? '').trim()
   const revision = normalizar(v('revision'))
   const correoResp = v('responsable').toLowerCase()
@@ -236,7 +256,8 @@ export function filaAProspecto(fila, miembros = []) {
   const p = {
     ...PROSPECTO_VACIO,
     nombre: v('nombre'),
-    especialidad: especialidadDe(v('especialidad')) || 'otra',
+    // Primero el nombre exacto: así se reconocen las que agregó el equipo.
+    especialidad: especialidades.find(e => normalizar(e.nombre) === normalizar(v('especialidad')))?.id || especialidadDe(v('especialidad')) || 'otra',
     estado: v('estado'),
     ciudad: v('ciudad'),
     cedula: limpiarCedula(v('cedula')),
@@ -259,6 +280,8 @@ export function filaAProspecto(fila, miembros = []) {
     revision: ['aceptado', 'pendiente', 'descartado'].includes(revision) ? revision : 'pendiente',
     motivo: v('motivo'),
     responsable: resp?.id || '',
+    tratamiento: /^dra/i.test(v('tratamiento')) ? 'Dra.' : /^dr/i.test(v('tratamiento')) ? 'Dr.' : '',
+    notas: v('notas'),
   }
   const problemas = []
   if (!p.nombre) problemas.push('sin nombre')
