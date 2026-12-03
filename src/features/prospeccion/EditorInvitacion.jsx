@@ -14,8 +14,9 @@ import { collection, doc, getDoc, getDocs, limit, query, serverTimestamp, setDoc
 import { db } from '@/lib/firebase'
 import {
   HALLAZGOS, GANCHOS, gancho as armarGancho, sugerirGancho, OPORTUNIDAD_BASE, nuevoCodigo,
-  mensajeWhatsApp, waLink, PRUEBA_BASE, PROPUESTA_BASE,
+  mensajeWhatsApp, waLink, PRUEBA_BASE, PROPUESTA_BASE, afirmaAlgo, PRUEBA_VIEJA,
 } from '@/lib/invitacion'
+import { subirFotoPersona } from '@/lib/fotoPersona'
 import InvitacionDoc from './InvitacionDoc'
 
 const idAleatorio = () => Array.from(crypto.getRandomValues(new Uint8Array(15)), b => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 57]).join('')
@@ -53,12 +54,16 @@ function Interruptor({ valor, cambiar, texto }) {
   )
 }
 
+// `foto` es de las primeras invitaciones, cuando se pegaba un enlace.
+const fotoDe = (m) => m?.photoURL || m?.foto || ''
+
 export default function EditorInvitacion({ orgId, uid, prospecto: p, cerrar }) {
   const [inv, setInv] = useState(null)
   const [id, setId] = useState(null)
   const [hallazgos, setHallazgos] = useState([])
   const [stats, setStats] = useState([])
   const [guardando, setGuardando] = useState(false)
+  const [subiendo, setSubiendo] = useState(false)
   const [estado, setEstado] = useState({ enviada: false, respondio: false, vistas: 0, clics: {} })
 
   /* Carga: la invitación más reciente de este médico si ya hay una; si no, una
@@ -95,8 +100,17 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, cerrar }) {
         setId(d.id)
         setHallazgos(x.hallazgos || [])
         setEstado({ enviada: !!x.enviada, respondio: !!x.respondio, vistas: x.vistas || 0, clics: x.clics || {} })
-        // Las primeras llevaban el ingreso del médico en el texto: se cambia.
-        setInv(/ingreso estimado/i.test(x.costo || '') ? { ...x, costo: OPORTUNIDAD_BASE } : x)
+        // Las primeras llevaban el ingreso del médico en el texto, y una prueba
+        // que decía de más: se cambian. Si se hizo sin foto, toma la de quien
+        // la manda.
+        const autor = !x.creadaPor || x.creadaPor === uid ? yo : await getDoc(doc(db, 'organizations', orgId, 'members', x.creadaPor))
+        if (!vivo) return
+        setInv({
+          ...x,
+          costo: /ingreso estimado/i.test(x.costo || '') ? OPORTUNIDAD_BASE : x.costo,
+          prueba: PRUEBA_VIEJA.test(x.prueba || '') ? PRUEBA_BASE : x.prueba,
+          asesor: { ...x.asesor, foto: x.asesor?.foto || fotoDe(autor.data()) },
+        })
         return
       }
       const m = yo.data() || {}
@@ -113,7 +127,7 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, cerrar }) {
         ctas: { agente: ajustes.data()?.whatsappAgente || '', asesor: m.whatsapp || '' },
         asesor: {
           nombre: m.name || '', puesto: m.puesto || '', correo: m.correoContacto || '',
-          whatsapp: m.whatsapp || '', linkedin: m.linkedin || '', foto: m.foto || m.photoURL || '',
+          whatsapp: m.whatsapp || '', linkedin: m.linkedin || '', foto: fotoDe(m),
         },
       })
     })().catch(e => { console.error(e); toast.error('No se pudo abrir el editor') })
@@ -147,18 +161,24 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, cerrar }) {
     try {
       const nuevo = !id
       const docId = id || idAleatorio()
+      // Los conteos y las marcas de enviada se guardan aparte: los que trae
+      // `inv` son los de cuando se abrió el editor y borrarían los nuevos.
+      const { vistas, clics, enviada, enviadaEn, respondio, respondioEn, primeraVistaEn, ultimaVistaEn, ultimoClicEn, creadaEn, creadaPor, ...contenido } = inv
       await setDoc(doc(db, 'organizations', orgId, 'invitaciones', docId), {
-        ...inv,
+        ...contenido,
         orgId, prospectoId: p.id, especialidad: p.especialidad, hallazgos,
         actualizadaEn: serverTimestamp(),
         ...(nuevo ? { creadaEn: serverTimestamp(), creadaPor: uid, vistas: 0, clics: {}, enviada: false, respondio: false } : {}),
       }, { merge: true })
-      // La tarjeta del asesor y el número del asistente se recuerdan para la
-      // siguiente invitación.
+      // La tarjeta y el número del asistente se recuerdan para la siguiente
+      // invitación. Solo la propia: en la de un compañero, la tarjeta es suya.
       const a = inv.asesor || {}
-      await updateDoc(doc(db, 'organizations', orgId, 'members', uid), {
-        puesto: a.puesto || '', correoContacto: a.correo || '', whatsapp: a.whatsapp || '', linkedin: a.linkedin || '', foto: a.foto || '',
-      }).catch(() => {})
+      if (!creadaPor || creadaPor === uid) {
+        await updateDoc(doc(db, 'organizations', orgId, 'members', uid), {
+          puesto: a.puesto || '', correoContacto: a.correo || '', whatsapp: a.whatsapp || '', linkedin: a.linkedin || '',
+          ...(a.foto ? { photoURL: a.foto } : {}),
+        }).catch(() => {})
+      }
       if (inv.ctas?.agente) await setDoc(doc(db, 'organizations', orgId, 'settings', 'prospeccion'), { whatsappAgente: inv.ctas.agente }, { merge: true })
       setId(docId)
       toast.success(nuevo ? 'Invitación lista' : 'Invitación guardada')
@@ -166,6 +186,14 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, cerrar }) {
       toast.error(`No se pudo guardar: ${e.message}`)
     }
     setGuardando(false)
+  }
+
+  const cambiarFoto = async (file) => {
+    if (!file) return
+    setSubiendo(true)
+    try { set('asesor.foto', await subirFotoPersona(orgId, inv.creadaPor || uid, file)) }
+    catch (e) { toast.error(`No se pudo subir la foto: ${e.message}`) }
+    setSubiendo(false)
   }
 
   const marcar = async (campo, valor) => {
@@ -231,6 +259,11 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, cerrar }) {
               <Campo etiqueta="Explicación" ayuda="Ajústala con lo que viste de este consultorio: entre más concreto, más pega.">
                 <textarea className="input min-h-[96px]" value={inv.gancho?.texto || ''} onChange={campo('gancho.texto')} />
               </Campo>
+              {afirmaAlgo(inv.gancho?.id) && !hallazgos.includes(inv.gancho.id) && (
+                <p className="rounded-card bg-amber-50 px-3 py-2.5 text-[12.5px] text-amber-900">
+                  Este gancho afirma algo de su consultorio y no está marcado en el paso 1. Compruébalo antes de mandarlo, o usa el sugerido.
+                </p>
+              )}
               <Campo etiqueta="La oportunidad (opcional)" ayuda="Nunca pongas aquí su ingreso: es un dato interno para saber si es candidato. Déjalo vacío para no mostrarlo.">
                 <textarea className="input min-h-[64px]" value={inv.costo || ''} onChange={campo('costo')} />
               </Campo>
@@ -286,9 +319,17 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, cerrar }) {
               <Campo etiqueta="Correo"><input className="input" value={inv.asesor?.correo || ''} onChange={campo('asesor.correo')} placeholder="nombre.apellido@flowhub.team" /></Campo>
               <Campo etiqueta="WhatsApp"><input className="input" value={inv.asesor?.whatsapp || ''} onChange={campo('asesor.whatsapp')} /></Campo>
               <Campo etiqueta="LinkedIn"><input className="input" value={inv.asesor?.linkedin || ''} onChange={campo('asesor.linkedin')} placeholder="https://www.linkedin.com/in/…" /></Campo>
-              <Campo etiqueta="Foto (enlace a la imagen)" ayuda="Por ejemplo, la de tu LinkedIn. Sin foto salen tus iniciales.">
-                <input className="input" value={inv.asesor?.foto || ''} onChange={campo('asesor.foto')} placeholder="https://…" />
-              </Campo>
+              <label className="flex items-center gap-3 cursor-pointer">
+                {inv.asesor?.foto
+                  ? <img src={inv.asesor.foto} alt="" className="size-12 rounded-full object-cover" />
+                  : <span className="grid size-12 place-items-center rounded-full bg-surface-2 text-tertiary"><Plus size={16} /></span>}
+                <span>
+                  <span className="block text-[12.5px] font-semibold text-primary">{subiendo ? 'Subiendo…' : inv.asesor?.foto ? 'Cambiar foto' : 'Subir foto'}</span>
+                  <span className="block text-[11px] text-tertiary">Es la de tu ficha en Equipo. Sin foto salen tus iniciales.</span>
+                </span>
+                <input type="file" accept="image/*" className="hidden" disabled={subiendo}
+                  onChange={e => { cambiarFoto(e.target.files?.[0]); e.target.value = '' }} />
+              </label>
             </Bloque>
           </div>
 

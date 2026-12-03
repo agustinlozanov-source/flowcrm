@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTeam } from '@/hooks/useTeam'
 import { usePermissions, PERMISSIONS, PERMISSION_GROUPS, DEFAULT_PERMISSIONS } from '@/hooks/usePermissions'
 import { useAuthStore } from '@/store/authStore'
+import { subirFotoPersona } from '@/lib/fotoPersona'
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
 import toast from 'react-hot-toast'
@@ -37,9 +38,19 @@ function VendorModal({ member, members, onClose, onSave }) {
     type:            member?.type         || 'ambos',
     inRoundRobin:    member?.inRoundRobin ?? true,
     permissions:     member?.permissions  || DEFAULT_PERMISSIONS.seller,
+    foto:            null,
   })
   const [activeSection, setActiveSection] = useState('info')
   const [saving, setSaving] = useState(false)
+
+  // La foto se sube al guardar: en un alta todavía no existe la persona.
+  const [vistaFoto, setVistaFoto] = useState(member?.photoURL || '')
+  useEffect(() => {
+    if (!form.foto) return
+    const url = URL.createObjectURL(form.foto)
+    setVistaFoto(url)
+    return () => URL.revokeObjectURL(url)
+  }, [form.foto])
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
@@ -103,6 +114,17 @@ function VendorModal({ member, members, onClose, onSave }) {
 
           {activeSection === 'info' && (
             <>
+              <label className="flex items-center gap-3 cursor-pointer">
+                {vistaFoto
+                  ? <img src={vistaFoto} alt="" className="w-14 h-14 rounded-full object-cover flex-shrink-0" />
+                  : <span className="w-14 h-14 rounded-full bg-surface-2 flex items-center justify-center text-tertiary flex-shrink-0"><Plus size={18} /></span>}
+                <span>
+                  <span className="block text-[12.5px] font-semibold text-primary">{vistaFoto ? 'Cambiar foto' : 'Agregar foto'}</span>
+                  <span className="block text-[11px] text-tertiary">Sale en el CRM y en las invitaciones que mande.</span>
+                </span>
+                <input type="file" accept="image/*" className="hidden"
+                  onChange={e => { const f = e.target.files?.[0]; if (f) set('foto', f); e.target.value = '' }} />
+              </label>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-[11px] font-semibold text-secondary uppercase tracking-wide block mb-1.5">Nombre *</label>
@@ -375,10 +397,12 @@ function VendorRow({ member, currentUserId, onEdit, onToggle, onDelete }) {
     <tr className="border-b border-black/[0.04] hover:bg-surface-2 transition-colors">
       <td className="px-5 py-3.5">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-bold text-white flex-shrink-0"
-            style={{ background: role.color }}>
-            {member.name?.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}
-          </div>
+          {member.photoURL
+            ? <img src={member.photoURL} alt="" className="w-8 h-8 rounded-full object-cover flex-shrink-0" />
+            : <div className="w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-bold text-white flex-shrink-0"
+                style={{ background: role.color }}>
+                {member.name?.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}
+              </div>}
           <div>
             <div className="flex items-center gap-1.5">
               <span className="font-semibold text-[13px] text-primary">{member.name}</span>
@@ -648,6 +672,7 @@ function NodeDetailPanel({ node, onClose, onEdit, onInvite }) {
 // ─── MAIN COMPONENT ──────────────────────────────────────────────
 export default function Team() {
   const { user, org } = useAuthStore()
+  const orgId = org?.id
   const { can, isAdmin, canManageTeam, canSeeFullGenealogy, canInviteMembers } = usePermissions()
   const {
     members, loading, teamStats,
@@ -678,6 +703,17 @@ export default function Team() {
     return m.name?.toLowerCase().includes(q) || m.email?.toLowerCase().includes(q)
   })
 
+  // Si la foto falla, la persona ya quedó guardada: se avisa y se sigue.
+  const guardarFoto = async (memberId, file) => {
+    if (!file || !memberId) return
+    try {
+      await updateMember(memberId, { photoURL: await subirFotoPersona(orgId, memberId, file) })
+    } catch (e) {
+      console.error('[foto]', e)
+      toast.error(`La persona se guardó, pero la foto no: ${e.message}`)
+    }
+  }
+
   const handleSaveVendor = async (form) => {
     if (editMember) {
       await updateMember(editMember.id, {
@@ -685,13 +721,15 @@ export default function Team() {
         type: form.type, inRoundRobin: form.inRoundRobin,
       })
       await updateMemberPermissions(editMember.id, form.permissions)
+      await guardarFoto(editMember.id, form.foto)
       toast.success('Vendedor actualizado')
     } else {
       if (atUserLimit) {
         toast.error(`Límite del plan alcanzado (${maxUsers} usuarios)`)
         return
       }
-      await createMember(form)
+      const nuevoId = await createMember(form)
+      await guardarFoto(nuevoId, form.foto)
       toast.success('Vendedor agregado')
     }
   }

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { doc, getDoc, setDoc, onSnapshot, collection, query, orderBy, limit } from 'firebase/firestore'
-import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage'
-import { db, auth, storage } from '@/lib/firebase'
+import { subirFotoPersona } from '@/lib/fotoPersona'
+import { db, auth } from '@/lib/firebase'
 import { useAuthStore } from '@/store/authStore'
 import { updatePassword, reauthenticateWithCredential, EmailAuthProvider } from 'firebase/auth'
 import toast from 'react-hot-toast'
@@ -458,20 +458,13 @@ export default function Settings() {
   const fotoRef = useRef(null)
 
   const subirFoto = async (file) => {
-    if (!file.type.startsWith('image/')) { toast.error('Tiene que ser una imagen'); return }
-    if (file.size > 5 * 1024 * 1024) { toast.error('La imagen supera los 5 MB'); return }
     setSubiendoFoto(true)
     try {
-      // Un nombre fijo por usuario: cambiar la foto reemplaza la anterior en
-      // vez de ir dejando archivos sueltos para siempre.
-      const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg'
-      const r = storageRef(storage, `organizations/${orgId}/members/${user.uid}/foto.${ext}`)
-      await uploadBytes(r, file)
-      const url = await getDownloadURL(r)
+      const url = await subirFotoPersona(orgId, user.uid, file)
       setPerfil(p => ({ ...p, photoURL: url }))
       toast.success('Foto lista — tocá Guardar perfil')
-    } catch {
-      toast.error('No se pudo subir la foto')
+    } catch (e) {
+      toast.error(e.message || 'No se pudo subir la foto')
     } finally {
       setSubiendoFoto(false)
     }

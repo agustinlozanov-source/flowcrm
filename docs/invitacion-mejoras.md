@@ -9,6 +9,10 @@ Feedback de Agustín del 2 de diciembre de 2026, sobre la primera versión.
   entre 20 y 30% con un origen de pacientes medible, y ganar predictibilidad.
   Nada de promesas de crecimiento al doble.
 - «Para» → **«Atención»**, con Dr. o Dra. (se elige en la ficha).
+- **La foto de quien la manda** sale de su ficha en Equipo. La del médico se dejó
+  fuera: usar su imagen sin pedírsela puede incomodarlo.
+- Los ganchos que afirman algo de su consultorio solo se sugieren si alguien
+  marcó el hallazgo.
 
 ## Por hacer
 

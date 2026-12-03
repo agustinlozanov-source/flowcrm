@@ -37,6 +37,8 @@ exports.handler = async (event) => {
       // Las primeras invitaciones llevaban el ingreso estimado del médico en
       // este texto. Es un dato interno y nunca debe llegarle.
       if (/ingreso estimado/i.test(d.costo || '')) d.costo = null
+      // Y la primera versión de la prueba decía más de lo que pasó.
+      if (/sin gastar un peso más en anuncios/i.test(d.prueba || '')) d.prueba = null
       return responder(200, Object.fromEntries(PUBLICO.map(k => [k, d[k] ?? null])))
     }
 

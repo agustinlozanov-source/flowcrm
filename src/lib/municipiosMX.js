@@ -1,8 +1,8 @@
-/* Municipios de México por estado (2,478; alcaldías en Ciudad de México).
+/* Municipios de México por estado (2,476; alcaldías en Ciudad de México).
  *
- * Fuente: el catálogo público json-estados-municipios-mexico (basado en el
- * Marco Geoestadístico del INEGI), con los nombres de estado que usa la ficha
- * de Prospección. Se carga solo cuando se abre una ficha.
+ * Fuente: cisnerosnow/json-estados-municipios-mexico, un catálogo de terceros en
+ * GitHub que no se ha cotejado con el del INEGI. Lleva los nombres de estado que
+ * usa la ficha de Prospección. Se carga solo cuando se abre una ficha.
  */
 export default {
 "Aguascalientes": [

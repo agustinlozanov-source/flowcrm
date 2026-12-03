@@ -18,7 +18,7 @@ import { nombreEspecialidad } from './prospeccion.js'
  * habilita un gancho. */
 export const HALLAZGOS = [
   { id: 'sin_agenda', texto: 'No tiene agenda en línea: solo se agenda llamando' },
-  { id: 'respuesta_lenta', texto: 'Tarda en contestar mensajes o no contesta' },
+  { id: 'respuesta_lenta', texto: 'Le escribimos como paciente y tardó en contestar, o no contestó' },
   { id: 'sin_seguimiento', texto: 'Hace valoraciones o cirugías y no se ve seguimiento a quien no regresa' },
   { id: 'resenas', texto: 'Pocas reseñas, o reseñas sin respuesta' },
   { id: 'redes_quietas', texto: 'Sus redes llevan meses sin publicar' },
@@ -32,25 +32,25 @@ export const GANCHOS = [
   {
     id: 'sin_agenda',
     titulo: 'Sus pacientes solo pueden agendar cuando su consultorio está abierto',
-    texto: 'Revisamos cómo se agenda una cita con usted: hoy es por teléfono y en horario de consultorio. Quien le escribe de noche o en fin de semana termina agendando donde le contestan primero.',
+    texto: 'Revisamos cómo se agenda una cita con usted: hoy es por teléfono y en horario de consultorio. Quien decide de noche o en fin de semana puede terminar agendando donde sí le contestan.',
     corto: 'revisé cómo se agenda una cita en su consultorio y hoy solo es por teléfono, en horario de atención',
   },
   {
     id: 'respuesta_lenta',
-    titulo: 'Cada mensaje sin respuesta es un paciente que agenda con alguien más',
-    texto: 'Le escribimos a su consultorio como lo haría un paciente. La respuesta tardó más de lo que un paciente con prisa está dispuesto a esperar. En {especialidad}, la mayoría escribe a dos o tres consultorios a la vez.',
+    titulo: 'Un mensaje sin respuesta puede ser un paciente que agenda con alguien más',
+    texto: 'Le escribimos a su consultorio como lo haría un paciente. La respuesta tardó más de lo que un paciente con prisa está dispuesto a esperar.',
     corto: 'le escribí a su consultorio como paciente y la respuesta tardó más de lo que espera alguien con prisa',
   },
   {
     id: 'sin_seguimiento',
-    titulo: 'El paciente que ya lo eligió y no regresó vale más que uno nuevo',
-    texto: 'En {especialidad}, buena parte de los pacientes que van a valoración no vuelven por su tratamiento. Nadie los llama, y cada uno ya pagó la confianza de su primera consulta.',
-    corto: 'en {especialidad} muchos pacientes van a valoración y no regresan por su tratamiento, y casi nadie les da seguimiento',
+    titulo: 'El paciente que vino a valoración y no regresó todavía puede volver',
+    texto: 'Quien ya fue a valoración confió en usted una vez y conoce su consultorio. ¿Cuántos de los suyos quedaron pendientes este año, y quién les da seguimiento?',
+    corto: 'en {especialidad}, el paciente que fue a valoración y no regresó todavía puede volver si alguien le da seguimiento',
   },
   {
     id: 'resenas',
     titulo: 'Su reputación hoy se decide antes de que el paciente le escriba',
-    texto: 'Antes de agendar, el paciente compara reseñas. Su perfil tiene menos de las que su experiencia merece, y las que hay no tienen respuesta.',
+    texto: 'Antes de agendar, el paciente compara reseñas. Su perfil muestra menos de lo que su trayectoria respalda.',
     corto: 'revisé sus reseñas y su perfil muestra menos de lo que su trayectoria merece',
   },
   {
@@ -67,11 +67,23 @@ export const GANCHOS = [
   },
   {
     id: 'alto_volumen',
-    titulo: 'Con su volumen, un punto de mejora vale una consulta diaria',
-    texto: 'Un consultorio de su tamaño pierde pacientes en pasos que nadie mide: el mensaje sin respuesta, la cita que no se confirma, el paciente que no regresa. Recuperar una parte pequeña de eso se nota cada mes.',
-    corto: 'un consultorio de su tamaño pierde pacientes en pasos que nadie mide, y recuperar una parte se nota cada mes',
+    titulo: 'Con la agenda llena también se pierden pacientes',
+    texto: 'Pasa en pasos que casi nunca se miden: el mensaje sin respuesta, la cita que no se confirma, el paciente que no regresa. ¿Sabe cuántos fueron el mes pasado?',
+    corto: 'con la agenda llena también se pierden pacientes, en pasos que casi nunca se miden',
+  },
+  {
+    id: 'predictibilidad',
+    titulo: '¿Puede saber hoy cuántos pacientes tendrá el próximo mes?',
+    texto: 'Una agenda llena da tranquilidad. Saber de dónde viene cada paciente, y cuáles están por decidir, permite planear.',
+    corto: 'ayudamos a médicos consolidados a saber de dónde viene cada paciente y cuáles están por decidir',
   },
 ]
+
+/* Los ganchos que dicen algo concreto de SU consultorio. Solo se sugieren si
+ * alguien lo comprobó y marcó el hallazgo: un médico que lee algo falso sobre
+ * su propio consultorio deja de leer. */
+const AFIRMAN = ['sin_agenda', 'respuesta_lenta', 'resenas', 'redes_quietas', 'pacientes_fuera']
+export const afirmaAlgo = (id) => AFIRMAN.includes(id)
 
 const llenar = (t, p) => String(t || '')
   .replace(/\{especialidad\}/g, (p?.especialidadNombre || nombreEspecialidad(p?.especialidad)).toLowerCase())
@@ -86,10 +98,10 @@ export function gancho(id, p) {
  *
  * Si hay estadística suficiente (diez enviadas o más con ese gancho en esa
  * especialidad), gana el que más respuestas tiene. Si no, se elige por lo que
- * se encontró al investigarlo; y si no se marcó nada, por lo que se puede
- * deducir de la ficha. */
+ * se encontró al investigarlo; y si no se marcó nada, uno que no afirme nada
+ * de su consultorio. */
 export function sugerirGancho(p, hallazgos = [], stats = []) {
-  const deEsta = stats.filter(s => s.especialidad === p?.especialidad && s.enviadas >= 10)
+  const deEsta = stats.filter(s => s.especialidad === p?.especialidad && s.enviadas >= 10 && (!afirmaAlgo(s.gancho) || hallazgos.includes(s.gancho)))
   if (deEsta.length) {
     const mejor = [...deEsta].sort((a, b) => b.respondieron / b.enviadas - a.respondieron / a.enviadas)[0]
     return { id: mejor.gancho, por: `es el que más respuestas tiene en ${(p.especialidadNombre || nombreEspecialidad(p.especialidad)).toLowerCase()} (${Math.round(mejor.respondieron / mejor.enviadas * 100)}% de ${mejor.enviadas})` }
@@ -97,10 +109,8 @@ export function sugerirGancho(p, hallazgos = [], stats = []) {
   const orden = ['respuesta_lenta', 'sin_agenda', 'sin_seguimiento', 'pacientes_fuera', 'resenas', 'redes_quietas']
   const encontrado = orden.find(h => hallazgos.includes(h))
   if (encontrado) return { id: encontrado, por: 'sale de lo que se encontró al investigarlo' }
-  if (!p?.sitio) return { id: 'sin_agenda', por: 'no tiene sitio con agenda registrado en su ficha' }
   if (['oftalmologia', 'estetica', 'ginecologia'].includes(p?.especialidad)) return { id: 'sin_seguimiento', por: 'su especialidad vive de valoraciones que se vuelven tratamiento' }
-  if (Number(p?.ingresoMensual) >= 3_000_000) return { id: 'alto_volumen', por: 'su ingreso estimado es alto' }
-  return { id: 'respuesta_lenta', por: 'es el que aplica a casi todos los consultorios' }
+  return { id: 'predictibilidad', por: 'todavía no marcas nada en lo que encontraste, y este no afirma nada de su consultorio' }
 }
 
 /* La oportunidad, sin cifras del médico.
@@ -167,7 +177,10 @@ export function mensajeWhatsApp(inv, enlace) {
  * cliente: los casos con nombre se cuentan en la conversación, cuando alguien
  * pregunta y el cliente ya lo autorizó. Es un texto editable en cada
  * invitación; esto es solo de dónde parte. */
-export const PRUEBA_BASE = 'En consultorios y clínicas de especialidad, una campaña de menos de $5,000 pesos generó un embudo de casi $1,000,000 en oportunidades directas e indirectas. Y cuando el equipo empezó a dar seguimiento con los datos de cada semana, destrabó más cirugías y más ingresos sin gastar un peso más en anuncios.'
+export const PRUEBA_BASE = 'En la industria médica, con una campaña de menos de $5,000 pesos creamos un embudo de casi $1,000,000 entre oportunidades directas e indirectas. Después, al dar seguimiento con esos datos, el equipo destrabó más cirugías y más ingresos.'
+
+// La primera versión convertía un caso en varios y agregaba un dato que nadie dio.
+export const PRUEBA_VIEJA = /sin gastar un peso más en anuncios/i
 
 export const PROPUESTA_BASE = 'Un motor comercial para su consultorio: que cada paciente que le escribe reciba respuesta y cita a cualquier hora, que quien fue a valoración y no regresó tenga seguimiento, y que cada semana usted sepa en qué paso se le van los pacientes. Lo instalamos, lo entrenamos con su forma de atender y capacitamos a su equipo para operarlo.'
 
