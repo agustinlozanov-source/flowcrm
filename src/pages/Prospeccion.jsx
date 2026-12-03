@@ -9,7 +9,8 @@
 import { useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import toast from 'react-hot-toast'
-import { Plus, Upload, Search, Users, CheckCircle2, Clock, XCircle, ArrowRightCircle, X, Download, ExternalLink, AlertTriangle } from 'lucide-react'
+import { Plus, Upload, Search, Users, CheckCircle2, Clock, XCircle, ArrowRightCircle, X, Download, ExternalLink, AlertTriangle, Mail } from 'lucide-react'
+import EditorInvitacion from '@/features/prospeccion/EditorInvitacion'
 import { useAuthStore } from '@/store/authStore'
 import { useTeam } from '@/hooks/useTeam'
 import { partirCSV, armarCSV, descargarTexto, normalizar } from '@/lib/csv'
@@ -241,6 +242,7 @@ function Ficha({ orgId, uid, members, responsables, embudos, prospecto, cerrar }
   const [repetidos, setRepetidos] = useState([])
   const [guardando, setGuardando] = useState(false)
   const [embudo, setEmbudo] = useState('')
+  const [invitando, setInvitando] = useState(false)
   const espera = useRef()
 
   const set = (k) => (e) => {
@@ -387,6 +389,18 @@ function Ficha({ orgId, uid, members, responsables, embudos, prospecto, cerrar }
         </section>
 
         {!nuevo && (
+          <section className="rounded-card border border-border px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-[13px] font-semibold text-primary">Invitación personalizada</p>
+              <p className="text-[12px] text-tertiary">Diagnóstico con su gancho, botones para agendar, PDF y mensaje de WhatsApp.</p>
+            </div>
+            <button onClick={() => setInvitando(true)} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-btn bg-primary text-white text-[13px] font-bold">
+              <Mail size={15} /> Armar invitación
+            </button>
+          </section>
+        )}
+
+        {!nuevo && (
           <section className="rounded-card border border-border bg-surface-2 px-4 py-3">
             {prospecto.leadId ? (
               <p className="text-[13px] text-secondary">Ya está en un embudo como lead. Lo que pase con él se ve en el Pipeline.</p>
@@ -412,6 +426,7 @@ function Ficha({ orgId, uid, members, responsables, embudos, prospecto, cerrar }
           {guardando ? 'Guardando…' : nuevo ? 'Registrar' : 'Guardar'}
         </button>
       </div>
+      {invitando && <EditorInvitacion orgId={orgId} uid={uid} prospecto={{ ...prospecto, ...p, id: prospecto.id }} cerrar={() => setInvitando(false)} />}
     </Modal>
   )
 }

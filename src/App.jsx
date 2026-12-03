@@ -29,6 +29,7 @@ import Pipa from '@/pages/Pipa'
 import Trafficker from '@/pages/Trafficker'
 import Scorecard from '@/pages/Scorecard'
 import Prospeccion from '@/pages/Prospeccion'
+import InvitacionPublica from '@/pages/InvitacionPublica'
 import LandingPages from '@/pages/LandingPages'
 import Inbox from '@/pages/Inbox'
 import ClientPortal from '@/pages/ClientPortal'
@@ -125,6 +126,9 @@ export default function App() {
 
         {/* Public Portal */}
         <Route path="/portal" element={<ClientPortal />} />
+
+        {/* La invitación que abre un médico prospecto: sin sesión. */}
+        <Route path="/invitacion/:orgId/:id" element={<InvitacionPublica />} />
 
         {/* Catch all */}
         <Route path="*" element={<Navigate to="/pipeline" replace />} />

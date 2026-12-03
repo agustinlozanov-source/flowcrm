@@ -1,0 +1,59 @@
+/* La invitación pública que abre el médico.
+ *
+ * La invitación vive dentro de la organización
+ * (organizations/{orgId}/invitaciones/{id}), donde solo entra el equipo. El
+ * médico no tiene sesión, así que la página pública la pide por aquí: con el
+ * id, que es largo y aleatorio, y solo recibe lo que la invitación muestra.
+ *
+ * También cuenta: cuántas veces la abrió y qué botón apretó. Eso es la
+ * estadística con la que después se decide qué gancho funciona mejor.
+ *
+ *   GET  ?o=<orgId>&i=<id>                 → la invitación
+ *   POST { o, i, evento: vista|agente|asesor }  → la cuenta
+ */
+const admin = require('firebase-admin')
+const { initDb } = require('./lib/firebase')
+
+const responder = (statusCode, datos) => ({
+  statusCode,
+  headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+  body: JSON.stringify(datos),
+})
+
+const valido = (s) => /^[A-Za-z0-9_-]{6,64}$/.test(String(s || ''))
+
+// Solo lo que se pinta. Ni notas internas, ni quién la creó, ni los conteos.
+const PUBLICO = ['codigo', 'fecha', 'medico', 'gancho', 'costo', 'propuesta', 'prueba', 'cotizacion', 'ctas', 'asesor']
+
+exports.handler = async (event) => {
+  try {
+    const db = initDb()
+    if (event.httpMethod === 'GET') {
+      const { o, i } = event.queryStringParameters || {}
+      if (!valido(o) || !valido(i)) return responder(400, { error: 'Enlace inválido' })
+      const snap = await db.collection('organizations').doc(o).collection('invitaciones').doc(i).get()
+      if (!snap.exists || snap.data().archivada) return responder(404, { error: 'Esta invitación ya no está disponible' })
+      const d = snap.data()
+      return responder(200, Object.fromEntries(PUBLICO.map(k => [k, d[k] ?? null])))
+    }
+
+    if (event.httpMethod === 'POST') {
+      const { o, i, evento } = JSON.parse(event.body || '{}')
+      if (!valido(o) || !valido(i) || !['vista', 'agente', 'asesor'].includes(evento)) return responder(400, { error: 'Evento inválido' })
+      const ref = db.collection('organizations').doc(o).collection('invitaciones').doc(i)
+      const snap = await ref.get()
+      if (!snap.exists) return responder(404, { error: 'No existe' })
+      const ahora = admin.firestore.FieldValue.serverTimestamp()
+      const cambio = evento === 'vista'
+        ? { vistas: admin.firestore.FieldValue.increment(1), ultimaVistaEn: ahora, ...(snap.data().primeraVistaEn ? {} : { primeraVistaEn: ahora }) }
+        : { [`clics.${evento}`]: admin.firestore.FieldValue.increment(1), ultimoClicEn: ahora }
+      await ref.update(cambio)
+      return responder(200, { ok: true })
+    }
+
+    return responder(405, { error: 'Método no permitido' })
+  } catch (e) {
+    console.error('[invitacion]', e)
+    return responder(500, { error: 'No se pudo abrir la invitación' })
+  }
+}

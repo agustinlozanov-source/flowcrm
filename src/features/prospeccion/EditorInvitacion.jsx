@@ -1,0 +1,331 @@
+/* El editor de la invitación: los datos a la izquierda y la invitación en vivo
+ * a la derecha, como «Mi firma». Sale de la ficha del médico en Prospección.
+ *
+ * Al guardar queda una página con enlace propio (la que abre el médico), de
+ * la que salen el PDF y el mensaje de WhatsApp. Cada invitación guarda qué
+ * gancho llevó y si el médico respondió: esa es la estadística con la que se
+ * sugiere el gancho de las siguientes.
+ */
+import { useEffect, useMemo, useState } from 'react'
+import clsx from 'clsx'
+import toast from 'react-hot-toast'
+import { X, Copy, ExternalLink, FileDown, MessageCircle, Plus, Trash2, Lightbulb, Check } from 'lucide-react'
+import { collection, doc, getDoc, getDocs, limit, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore'
+import { db } from '@/lib/firebase'
+import {
+  HALLAZGOS, GANCHOS, gancho as armarGancho, sugerirGancho, costoSugerido, nuevoCodigo,
+  mensajeWhatsApp, waLink, PRUEBA_BASE, PROPUESTA_BASE,
+} from '@/lib/invitacion'
+import InvitacionDoc from './InvitacionDoc'
+
+const idAleatorio = () => Array.from(crypto.getRandomValues(new Uint8Array(15)), b => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 57]).join('')
+
+function Campo({ etiqueta, ayuda, children }) {
+  return (
+    <label className="block">
+      <span className="block text-[11.5px] font-semibold text-secondary mb-1">{etiqueta}</span>
+      {children}
+      {ayuda && <span className="block text-[11px] text-tertiary mt-1">{ayuda}</span>}
+    </label>
+  )
+}
+
+function Bloque({ titulo, children, interruptor }) {
+  return (
+    <section className="border-t border-border pt-4 mt-4 first:border-0 first:pt-0 first:mt-0 space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-display text-[14px] font-extrabold text-primary">{titulo}</h3>
+        {interruptor}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function Interruptor({ valor, cambiar, texto }) {
+  return (
+    <button type="button" onClick={() => cambiar(!valor)} className="flex items-center gap-2 text-[12px] text-secondary">
+      {texto}
+      <span className={clsx('relative h-5 w-9 rounded-full transition-colors', valor ? 'bg-primary' : 'bg-gray-300')}>
+        <span className={clsx('absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all', valor ? 'left-[18px]' : 'left-0.5')} />
+      </span>
+    </button>
+  )
+}
+
+export default function EditorInvitacion({ orgId, uid, prospecto: p, cerrar }) {
+  const [inv, setInv] = useState(null)
+  const [id, setId] = useState(null)
+  const [hallazgos, setHallazgos] = useState([])
+  const [stats, setStats] = useState([])
+  const [guardando, setGuardando] = useState(false)
+  const [estado, setEstado] = useState({ enviada: false, respondio: false, vistas: 0, clics: {} })
+
+  /* Carga: la invitación más reciente de este médico si ya hay una; si no, una
+   * nueva con la tarjeta del asesor, el número del asistente y el gancho
+   * sugerido. También la estadística de todas, para sugerir. */
+  useEffect(() => {
+    let vivo = true
+    ;(async () => {
+      const [yo, ajustes, previas, todas] = await Promise.all([
+        getDoc(doc(db, 'organizations', orgId, 'members', uid)),
+        getDoc(doc(db, 'organizations', orgId, 'settings', 'prospeccion')),
+        // Sin orderBy a propósito: con el filtro pediría un índice compuesto.
+        // Son pocas por médico; se ordenan aquí.
+        getDocs(query(collection(db, 'organizations', orgId, 'invitaciones'), where('prospectoId', '==', p.id), limit(20))),
+        getDocs(query(collection(db, 'organizations', orgId, 'invitaciones'), limit(1000))),
+      ])
+      if (!vivo) return
+      const porGancho = new Map()
+      todas.docs.forEach(d => {
+        const x = d.data()
+        if (!x.enviada) return
+        const k = `${x.especialidad}|${x.gancho?.id}`
+        const s = porGancho.get(k) || { especialidad: x.especialidad, gancho: x.gancho?.id, enviadas: 0, respondieron: 0 }
+        s.enviadas++
+        if (x.respondio) s.respondieron++
+        porGancho.set(k, s)
+      })
+      setStats([...porGancho.values()])
+
+      if (!previas.empty) {
+        const t = (x) => x.data().creadaEn?.toMillis?.() || 0
+        const d = [...previas.docs].sort((a, b) => t(b) - t(a))[0]
+        const x = d.data()
+        setId(d.id)
+        setHallazgos(x.hallazgos || [])
+        setEstado({ enviada: !!x.enviada, respondio: !!x.respondio, vistas: x.vistas || 0, clics: x.clics || {} })
+        setInv(x)
+        return
+      }
+      const m = yo.data() || {}
+      const sugerido = sugerirGancho(p, [], [...porGancho.values()])
+      setInv({
+        codigo: nuevoCodigo(),
+        fecha: new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }),
+        medico: { nombre: p.nombre, especialidad: p.especialidad, atiende: p.atiende || '', ciudad: p.ciudad || '', estado: p.estado || '' },
+        gancho: armarGancho(sugerido.id, p),
+        costo: costoSugerido(p),
+        propuesta: PROPUESTA_BASE,
+        prueba: PRUEBA_BASE,
+        cotizacion: { incluir: false, partidas: [{ concepto: '', detalle: '', precio: '' }], moneda: 'MXN', vigencia: '30 días', nota: '' },
+        ctas: { agente: ajustes.data()?.whatsappAgente || '', asesor: m.whatsapp || '' },
+        asesor: {
+          nombre: m.name || '', puesto: m.puesto || '', correo: m.correoContacto || '',
+          whatsapp: m.whatsapp || '', linkedin: m.linkedin || '', foto: m.foto || m.photoURL || '',
+        },
+      })
+    })().catch(e => { console.error(e); toast.error('No se pudo abrir el editor') })
+    return () => { vivo = false }
+  }, [orgId, uid, p])
+
+  const sugerencia = useMemo(() => sugerirGancho(p, hallazgos, stats), [p, hallazgos, stats])
+
+  if (!inv) {
+    return <div className="fixed inset-0 z-[60] grid place-items-center bg-black/40 text-white text-[14px]">Preparando la invitación…</div>
+  }
+
+  const set = (ruta, valor) => setInv(x => {
+    const y = structuredClone(x)
+    const partes = ruta.split('.')
+    let o = y
+    partes.slice(0, -1).forEach(k => { o[k] = o[k] ?? {}; o = o[k] })
+    o[partes[partes.length - 1]] = valor
+    return y
+  })
+  const campo = (ruta) => (e) => set(ruta, e.target.value)
+  const elegirGancho = (gid) => set('gancho', armarGancho(gid, p))
+  const marcarHallazgo = (h) => setHallazgos(xs => xs.includes(h) ? xs.filter(x => x !== h) : [...xs, h])
+
+  const enlace = id ? `${window.location.origin}/invitacion/${orgId}/${id}` : ''
+
+  const guardar = async () => {
+    if (!inv.gancho?.titulo?.trim()) return toast.error('Falta el gancho')
+    if (!inv.ctas?.agente && !inv.ctas?.asesor) return toast.error('Pon al menos un WhatsApp para los botones')
+    setGuardando(true)
+    try {
+      const nuevo = !id
+      const docId = id || idAleatorio()
+      await setDoc(doc(db, 'organizations', orgId, 'invitaciones', docId), {
+        ...inv,
+        orgId, prospectoId: p.id, especialidad: p.especialidad, hallazgos,
+        actualizadaEn: serverTimestamp(),
+        ...(nuevo ? { creadaEn: serverTimestamp(), creadaPor: uid, vistas: 0, clics: {}, enviada: false, respondio: false } : {}),
+      }, { merge: true })
+      // La tarjeta del asesor y el número del asistente se recuerdan para la
+      // siguiente invitación.
+      const a = inv.asesor || {}
+      await updateDoc(doc(db, 'organizations', orgId, 'members', uid), {
+        puesto: a.puesto || '', correoContacto: a.correo || '', whatsapp: a.whatsapp || '', linkedin: a.linkedin || '', foto: a.foto || '',
+      }).catch(() => {})
+      if (inv.ctas?.agente) await setDoc(doc(db, 'organizations', orgId, 'settings', 'prospeccion'), { whatsappAgente: inv.ctas.agente }, { merge: true })
+      setId(docId)
+      toast.success(nuevo ? 'Invitación lista' : 'Invitación guardada')
+    } catch (e) {
+      toast.error(`No se pudo guardar: ${e.message}`)
+    }
+    setGuardando(false)
+  }
+
+  const marcar = async (campo, valor) => {
+    if (!id) return
+    setEstado(s => ({ ...s, [campo]: valor }))
+    await updateDoc(doc(db, 'organizations', orgId, 'invitaciones', id), {
+      [campo]: valor, ...(valor ? { [`${campo}En`]: serverTimestamp() } : {}),
+    }).catch(e => toast.error(e.message))
+  }
+
+  const mensaje = enlace ? mensajeWhatsApp(inv, enlace) : ''
+  const telMedico = p.whatsapp || p.telefono || ''
+  const copiar = (t, ok) => navigator.clipboard.writeText(t).then(() => toast.success(ok))
+
+  const partidas = inv.cotizacion?.partidas || []
+
+  return (
+    <div className="fixed inset-0 z-[60] bg-black/50 flex">
+      <div className="m-auto flex h-[94vh] w-[min(1400px,97vw)] flex-col overflow-hidden rounded-card bg-surface shadow-card-md">
+        <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-3">
+          <div className="min-w-0">
+            <h2 className="font-display text-[17px] font-extrabold text-primary truncate">Invitación para {p.nombre}</h2>
+            <p className="text-[12px] text-tertiary">
+              {id ? `Ref. ${inv.codigo} · ${estado.vistas} ${estado.vistas === 1 ? 'vista' : 'vistas'} · ${(estado.clics?.agente || 0) + (estado.clics?.asesor || 0)} clics` : 'Sin guardar todavía'}
+            </p>
+          </div>
+          <button onClick={cerrar} aria-label="Cerrar" className="p-1.5 text-tertiary hover:text-primary"><X size={20} /></button>
+        </div>
+
+        <div className="grid min-h-0 flex-1 md:grid-cols-[minmax(0,440px)_minmax(0,1fr)]">
+          {/* Datos */}
+          <div className="min-h-0 overflow-y-auto border-r border-border p-5">
+            <Bloque titulo="1. Lo que encontraste">
+              <div className="space-y-1.5">
+                {HALLAZGOS.map(h => (
+                  <label key={h.id} className="flex items-start gap-2 text-[13px] text-secondary">
+                    <input type="checkbox" className="mt-0.5 size-4" checked={hallazgos.includes(h.id)} onChange={() => marcarHallazgo(h.id)} />
+                    {h.texto}
+                  </label>
+                ))}
+              </div>
+              <div className="rounded-card bg-surface-2 px-3 py-2.5 text-[12.5px]">
+                <div className="flex items-start gap-2">
+                  <Lightbulb size={15} className="mt-0.5 shrink-0 text-accent-amber" />
+                  <span>
+                    <b>Gancho sugerido:</b> {GANCHOS.find(g => g.id === sugerencia.id)?.titulo}
+                    <span className="text-tertiary"> · {sugerencia.por}</span>
+                  </span>
+                </div>
+                {inv.gancho?.id !== sugerencia.id && (
+                  <button onClick={() => elegirGancho(sugerencia.id)} className="mt-1.5 text-[12px] font-semibold text-accent-blue">Usar el sugerido</button>
+                )}
+              </div>
+            </Bloque>
+
+            <Bloque titulo="2. El gancho">
+              <Campo etiqueta="Gancho">
+                <select className="input" value={inv.gancho?.id} onChange={e => elegirGancho(e.target.value)}>
+                  {GANCHOS.map(g => <option key={g.id} value={g.id}>{g.titulo}</option>)}
+                </select>
+              </Campo>
+              <Campo etiqueta="Título (va grande)"><textarea className="input min-h-[56px]" value={inv.gancho?.titulo || ''} onChange={campo('gancho.titulo')} /></Campo>
+              <Campo etiqueta="Explicación" ayuda="Ajústala con lo que viste de este consultorio: entre más concreto, más pega.">
+                <textarea className="input min-h-[96px]" value={inv.gancho?.texto || ''} onChange={campo('gancho.texto')} />
+              </Campo>
+              <Campo etiqueta="Lo que está en juego (opcional)" ayuda="Estimación a partir de su ingreso. Déjalo vacío para no mostrarlo.">
+                <textarea className="input min-h-[64px]" value={inv.costo || ''} onChange={campo('costo')} />
+              </Campo>
+            </Bloque>
+
+            <Bloque titulo="3. La propuesta y la prueba">
+              <Campo etiqueta="Lo que proponemos"><textarea className="input min-h-[110px]" value={inv.propuesta || ''} onChange={campo('propuesta')} /></Campo>
+              <Campo etiqueta="En la industria médica (opcional)" ayuda="Sin nombres de clientes. Déjalo vacío para no mostrarlo.">
+                <textarea className="input min-h-[96px]" value={inv.prueba || ''} onChange={campo('prueba')} />
+              </Campo>
+            </Bloque>
+
+            <Bloque titulo="4. Cotización" interruptor={<Interruptor texto="Incluir precio" valor={!!inv.cotizacion?.incluir} cambiar={v => set('cotizacion.incluir', v)} />}>
+              {inv.cotizacion?.incluir ? (
+                <>
+                  {partidas.map((x, i) => (
+                    <div key={i} className="rounded-card border border-border p-2.5 space-y-2">
+                      <div className="flex gap-2">
+                        <input className="input flex-1" placeholder="Concepto" value={x.concepto} onChange={e => set(`cotizacion.partidas.${i}.concepto`, e.target.value)} />
+                        <input className="input w-32" inputMode="numeric" placeholder="Precio" value={x.precio} onChange={e => set(`cotizacion.partidas.${i}.precio`, e.target.value.replace(/[^\d]/g, ''))} />
+                        <button onClick={() => set('cotizacion.partidas', partidas.filter((_, k) => k !== i))} className="p-1.5 text-tertiary hover:text-red-600" aria-label="Quitar partida"><Trash2 size={15} /></button>
+                      </div>
+                      <input className="input" placeholder="Detalle (opcional)" value={x.detalle} onChange={e => set(`cotizacion.partidas.${i}.detalle`, e.target.value)} />
+                    </div>
+                  ))}
+                  <button onClick={() => set('cotizacion.partidas', [...partidas, { concepto: '', detalle: '', precio: '' }])} className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-accent-blue"><Plus size={14} /> Agregar partida</button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Campo etiqueta="Moneda">
+                      <select className="input" value={inv.cotizacion.moneda} onChange={campo('cotizacion.moneda')}><option>MXN</option><option>USD</option></select>
+                    </Campo>
+                    <Campo etiqueta="Vigencia"><input className="input" value={inv.cotizacion.vigencia} onChange={campo('cotizacion.vigencia')} /></Campo>
+                  </div>
+                  <Campo etiqueta="Nota (opcional)"><input className="input" placeholder="Ej. Precios más IVA" value={inv.cotizacion.nota} onChange={campo('cotizacion.nota')} /></Campo>
+                </>
+              ) : <p className="text-[12.5px] text-tertiary">Va como invitación a la demo. Préndelo cuando el médico ya pidió algo concreto.</p>}
+            </Bloque>
+
+            <Bloque titulo="5. Los botones">
+              <Campo etiqueta="WhatsApp del asistente (botón «Agendar mi demo»)" ayuda="El número donde contesta el agente y agenda. Se recuerda para todas.">
+                <input className="input" value={inv.ctas?.agente || ''} onChange={campo('ctas.agente')} placeholder="+1 502 660 0025" />
+              </Campo>
+              <Campo etiqueta="Tu WhatsApp (botón «Hablar con…»)">
+                <input className="input" value={inv.ctas?.asesor || ''} onChange={campo('ctas.asesor')} />
+              </Campo>
+            </Bloque>
+
+            <Bloque titulo="6. Tu tarjeta">
+              <p className="text-[12px] text-tertiary -mt-1">Se guarda para tus siguientes invitaciones.</p>
+              <div className="grid grid-cols-2 gap-2">
+                <Campo etiqueta="Nombre"><input className="input" value={inv.asesor?.nombre || ''} onChange={campo('asesor.nombre')} /></Campo>
+                <Campo etiqueta="Puesto"><input className="input" value={inv.asesor?.puesto || ''} onChange={campo('asesor.puesto')} /></Campo>
+              </div>
+              <Campo etiqueta="Correo"><input className="input" value={inv.asesor?.correo || ''} onChange={campo('asesor.correo')} placeholder="nombre.apellido@flowhub.team" /></Campo>
+              <Campo etiqueta="WhatsApp"><input className="input" value={inv.asesor?.whatsapp || ''} onChange={campo('asesor.whatsapp')} /></Campo>
+              <Campo etiqueta="LinkedIn"><input className="input" value={inv.asesor?.linkedin || ''} onChange={campo('asesor.linkedin')} placeholder="https://www.linkedin.com/in/…" /></Campo>
+              <Campo etiqueta="Foto (enlace a la imagen)" ayuda="Por ejemplo, la de tu LinkedIn. Sin foto salen tus iniciales.">
+                <input className="input" value={inv.asesor?.foto || ''} onChange={campo('asesor.foto')} placeholder="https://…" />
+              </Campo>
+            </Bloque>
+          </div>
+
+          {/* Vista previa */}
+          <div className="min-h-0 overflow-y-auto bg-[#f5f5f7] p-4 md:p-8">
+            <div className="mx-auto max-w-[820px] overflow-hidden rounded-3xl shadow-[0_8px_40px_rgba(0,0,0,0.08)]">
+              <InvitacionDoc inv={inv} onCta={(tipo, url) => window.open(url, '_blank', 'noopener')} />
+            </div>
+          </div>
+        </div>
+
+        {/* Acciones */}
+        <div className="flex flex-wrap items-center gap-2 border-t border-border px-5 py-3">
+          <button onClick={guardar} disabled={guardando} className="px-4 py-2 rounded-btn bg-primary text-white text-[13px] font-bold disabled:opacity-40">
+            {guardando ? 'Guardando…' : id ? 'Guardar cambios' : 'Guardar y crear enlace'}
+          </button>
+          {id && (
+            <>
+              <button onClick={() => copiar(enlace, 'Enlace copiado')} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn border border-border text-[13px] font-semibold"><Copy size={14} /> Enlace</button>
+              <a href={enlace} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn border border-border text-[13px] font-semibold"><ExternalLink size={14} /> Ver</a>
+              <a href={`${enlace}?imprimir=1`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn border border-border text-[13px] font-semibold"><FileDown size={14} /> PDF</a>
+              <button onClick={() => copiar(mensaje, 'Mensaje copiado')} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn border border-border text-[13px] font-semibold"><Copy size={14} /> Mensaje de WhatsApp</button>
+              {telMedico && (
+                <a href={waLink(telMedico, mensaje)} target="_blank" rel="noreferrer" onClick={() => !estado.enviada && marcar('enviada', true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn bg-[#25D366] text-white text-[13px] font-bold"><MessageCircle size={14} /> Mandar por WhatsApp</a>
+              )}
+              <span className="flex-1" />
+              <label className="flex items-center gap-1.5 text-[12.5px] text-secondary">
+                <input type="checkbox" checked={estado.enviada} onChange={e => marcar('enviada', e.target.checked)} className="size-4" /> Enviada
+              </label>
+              <label className="flex items-center gap-1.5 text-[12.5px] text-secondary">
+                <input type="checkbox" checked={estado.respondio} onChange={e => marcar('respondio', e.target.checked)} className="size-4" />
+                Respondió {estado.respondio && <Check size={13} className="text-green-600" />}
+              </label>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
