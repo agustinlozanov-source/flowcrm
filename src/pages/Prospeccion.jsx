@@ -167,7 +167,7 @@ export default function Prospeccion() {
   if (!orgId) return null
 
   return (
-    <div className="p-4 md:p-6 max-w-[1400px] mx-auto">
+    <div className="p-4 md:p-6 max-w-[1600px] mx-auto">
       <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
         <div>
           <h1 className="font-display text-[24px] font-extrabold text-primary">Prospección · Área médica</h1>
@@ -253,28 +253,30 @@ export default function Prospeccion() {
         <span className="text-secondary">
           {elegidos.length ? <><b className="text-primary">{elegidos.length.toLocaleString('es-MX')}</b> {elegidos.length === 1 ? 'seleccionado' : 'seleccionados'}</> : 'Selecciona médicos en la lista para reasignarlos o pasarlos a un embudo'}
         </span>
+        {elegidos.length > 0 && <>
         <span className="flex-1" />
         <label className="flex items-center gap-2 font-semibold text-primary">
           Asignar a
-          <select value={asignarA} onChange={e => setAsignarA(e.target.value)} disabled={!elegidos.length} className="input !w-auto text-[13px] disabled:opacity-50">
+          <select value={asignarA} onChange={e => setAsignarA(e.target.value)} className="input !w-auto text-[13px]">
             <option value="">Elige a alguien</option>
             {activos.map(m => <option key={m.id} value={m.id}>{m.name || m.email}</option>)}
             <option value={SIN_RESP}>Sin responsable</option>
           </select>
         </label>
-        <button onClick={asignar} disabled={!elegidos.length || !asignarA || asignando} className="px-3.5 py-2 rounded-btn bg-primary text-white text-[13px] font-bold disabled:opacity-40">
+        <button onClick={asignar} disabled={!asignarA || asignando} className="px-3.5 py-2 rounded-btn bg-primary text-white text-[13px] font-bold disabled:opacity-40">
           {asignando ? 'Asignando…' : 'Asignar'}
         </button>
         <label className="flex items-center gap-2 font-semibold text-primary sm:ml-4">
           Pasar a embudo
-          <select value={embudoDestino} onChange={e => setEmbudoA(e.target.value)} disabled={!elegidos.length} className="input !w-auto text-[13px] disabled:opacity-50">
+          <select value={embudoDestino} onChange={e => setEmbudoA(e.target.value)} className="input !w-auto text-[13px]">
             <option value="">Elige el embudo</option>
             {embudos.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
           </select>
         </label>
-        <button onClick={pasar} disabled={!elegidos.length || !embudoDestino || pasando} className="px-3.5 py-2 rounded-btn bg-accent-blue text-white text-[13px] font-bold disabled:opacity-40">
+        <button onClick={pasar} disabled={!embudoDestino || pasando} className="px-3.5 py-2 rounded-btn bg-accent-blue text-white text-[13px] font-bold disabled:opacity-40">
           {pasando ? 'Pasando…' : 'Pasar'}
         </button>
+        </>}
       </div>
 
       {/* Lista */}
@@ -282,55 +284,61 @@ export default function Prospeccion() {
         <table className="w-full text-[13px]">
           <thead>
             <tr className="text-left text-[11.5px] text-secondary border-b border-border">
-              <th className="w-10 pl-4 py-2.5">
+              <th className="w-10 pl-4 py-3">
                 <input type="checkbox" className="size-4 align-middle" aria-label="Seleccionar todos los de la lista" checked={todos}
                   onChange={() => setMarcados(todos ? new Set() : new Set(visibles.map(p => p.id)))} />
               </th>
-              {['Médico', 'Especialidad', 'Ciudad', 'Cédula', 'Ingreso estimado', 'Revisión', 'Responsable', 'Invitación'].map(h => <th key={h} className="px-3 py-2.5 font-semibold">{h}</th>)}
+              {['Médico', 'Especialidad y ciudad', 'Revisión y cédula', 'Ingreso', 'Responsable', 'Invitación'].map(h => <th key={h} className="px-4 py-3 font-semibold whitespace-nowrap">{h}</th>)}
             </tr>
           </thead>
           <tbody>
             {lista === null ? (
-              <tr><td colSpan={9} className="px-3 py-10 text-center text-tertiary">Cargando…</td></tr>
+              <tr><td colSpan={7} className="px-3 py-10 text-center text-tertiary">Cargando…</td></tr>
             ) : visibles.length === 0 ? (
-              <tr><td colSpan={9} className="px-3 py-10 text-center text-tertiary">{lista.length ? 'Nadie coincide con los filtros.' : 'La base está vacía. Da de alta al primer médico o importa un archivo.'}</td></tr>
+              <tr><td colSpan={7} className="px-3 py-10 text-center text-tertiary">{lista.length ? 'Nadie coincide con los filtros.' : 'La base está vacía. Da de alta al primer médico o importa un archivo.'}</td></tr>
             ) : visibles.map(p => (
               <tr key={p.id} onClick={() => setAbierto(p)} className="border-b border-border last:border-0 hover:bg-surface-2 cursor-pointer">
-                <td className="w-10 pl-4 py-2.5 cursor-default" onClick={e => e.stopPropagation()}>
+                {/* Dos renglones por columna: lo principal arriba y su detalle
+                    abajo. Así cabe todo sin apretarse. */}
+                <td className="w-10 pl-4 py-3.5 cursor-default" onClick={e => e.stopPropagation()}>
                   <input type="checkbox" className="size-4 align-middle" aria-label={`Seleccionar a ${p.nombre}`} checked={marcados.has(p.id)} onChange={() => marcar(p.id)} />
                 </td>
-                <td className="px-3 py-2.5">
-                  <div className="font-semibold text-primary">{p.nombre}</div>
-                  {p.atiende && <div className="text-[11.5px] text-tertiary truncate max-w-[260px]">{p.atiende}</div>}
+                <td className="px-4 py-3.5 min-w-[180px]">
+                  <div className="text-[14px] font-semibold text-primary">{p.nombre}</div>
+                  {p.atiende && <div className="mt-1 text-[12px] text-tertiary truncate max-w-[240px]" title={p.atiende}>{p.atiende}</div>}
                 </td>
-                <td className="px-3 py-2.5 text-secondary">{nombreEsp(p.especialidad)}</td>
-                <td className="px-3 py-2.5 text-secondary">{[p.ciudad, p.estado].filter(Boolean).join(', ') || '—'}</td>
-                <td className="px-3 py-2.5 text-secondary whitespace-nowrap">
-                  {p.cedula || '—'}{p.cedula && (p.cedulaValidada ? <CheckCircle2 size={13} className="inline ml-1 text-green-600" aria-label="Validada en la SEP" /> : <Clock size={13} className="inline ml-1 text-amber-600" aria-label="Sin validar" />)}
+                <td className="px-4 py-3.5">
+                  <div className="text-primary whitespace-nowrap">{nombreEsp(p.especialidad)}</div>
+                  <div className="mt-1 text-[12px] text-tertiary whitespace-nowrap">{[p.ciudad, p.estado].filter(Boolean).join(', ') || 'Sin ciudad'}</div>
                 </td>
-                <td className={clsx('px-3 py-2.5 whitespace-nowrap', Number(p.ingresoMensual) >= umbral ? 'text-green-700 font-semibold' : 'text-secondary')}>{pesos(p.ingresoMensual)}</td>
-                <td className="px-3 py-2.5">
+                <td className="px-4 py-3.5 whitespace-nowrap">
                   <span className={clsx('inline-block border rounded-full px-2 py-0.5 text-[11.5px] font-semibold', tonoDe(p.revision))}>{nombreRevision(p.revision)}</span>
                   {p.leadId && <span className="ml-1.5 text-[11px] text-accent-blue font-semibold">en embudo</span>}
+                  <div className="mt-1 text-[12px] text-tertiary">
+                    {p.cedula || 'Sin cédula'}{p.cedula && (p.cedulaValidada ? <CheckCircle2 size={13} className="inline ml-1 text-green-600" aria-label="Validada en la SEP" /> : <Clock size={13} className="inline ml-1 text-amber-600" aria-label="Sin validar" />)}
+                  </div>
                 </td>
-                <td className="px-3 py-2.5 text-secondary whitespace-nowrap">{nombreDe(p.responsable)}</td>
-                <td className="px-3 py-2.5" onClick={e => e.stopPropagation()}>
+                <td className={clsx('px-4 py-3.5 whitespace-nowrap', Number(p.ingresoMensual) >= umbral ? 'text-green-700 font-semibold' : 'text-secondary')}>{pesos(p.ingresoMensual)}</td>
+                <td className="px-4 py-3.5 text-secondary"><div className="truncate max-w-[130px]" title={nombreDe(p.responsable)}>{nombreDe(p.responsable)}</div></td>
+                <td className="px-4 py-3.5 cursor-default" onClick={e => e.stopPropagation()}>
                   {/* La invitación no depende de la revisión ni del mínimo de
                       ingreso: hay excepciones, y la decisión es de quien vende. */}
-                  <div className="flex flex-wrap items-center gap-1.5 min-w-[190px]">
+                  <div className="flex items-center gap-1.5">
                     <button onClick={() => setInvitar(p)} className="inline-flex items-center gap-1 rounded-btn border border-border px-2.5 py-1 text-[12px] font-semibold text-secondary hover:text-primary hover:bg-surface-2">
                       {invitaciones[p.id] ? <><Pencil size={13} /> Editar</> : <><Mail size={13} /> Armar</>}
                     </button>
                     {invitaciones[p.id] && (
-                      <>
-                        <a href={`/invitacion/${orgId}/${invitaciones[p.id].id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-btn border border-border px-2.5 py-1 text-[12px] font-semibold text-secondary hover:text-primary hover:bg-surface-2">
-                          <Eye size={13} /> Ver
-                        </a>
-                        <EstadoInvitacion orgId={orgId} uid={user?.uid} inv={invitaciones[p.id]} prospecto={{ ...p, especialidadNombre: nombreEsp(p.especialidad) }} />
-                        <Interes inv={invitaciones[p.id]} />
-                      </>
+                      <a href={`/invitacion/${orgId}/${invitaciones[p.id].id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-btn border border-border px-2.5 py-1 text-[12px] font-semibold text-secondary hover:text-primary hover:bg-surface-2">
+                        <Eye size={13} /> Ver
+                      </a>
                     )}
                   </div>
+                  {invitaciones[p.id] && (
+                    <div className="mt-1.5 flex items-center gap-1.5">
+                      <EstadoInvitacion orgId={orgId} uid={user?.uid} inv={invitaciones[p.id]} prospecto={{ ...p, especialidadNombre: nombreEsp(p.especialidad) }} />
+                      <Interes inv={invitaciones[p.id]} />
+                    </div>
+                  )}
                 </td>
               </tr>
             ))}
