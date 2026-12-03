@@ -103,7 +103,7 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, cerrar }) {
       setInv({
         codigo: nuevoCodigo(),
         fecha: new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }),
-        medico: { nombre: p.nombre, especialidad: p.especialidad, atiende: p.atiende || '', ciudad: p.ciudad || '', estado: p.estado || '' },
+        medico: { nombre: p.nombre, especialidad: p.especialidad, especialidadNombre: p.especialidadNombre || '', atiende: p.atiende || '', ciudad: p.ciudad || '', estado: p.estado || '' },
         gancho: armarGancho(sugerido.id, p),
         costo: costoSugerido(p),
         propuesta: PROPUESTA_BASE,

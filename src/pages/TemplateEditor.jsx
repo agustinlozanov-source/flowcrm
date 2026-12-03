@@ -7,6 +7,7 @@ import { db } from '@/lib/firebase'
 import toast from 'react-hot-toast'
 import clsx from 'clsx'
 import { Rocket, Target, MessageSquare, Bot, Clapperboard, CheckCircle2, ClipboardList, Wrench, Key as KeyIcon, BarChart3, Globe, Smartphone, Lightbulb, GraduationCap, Search, Sparkles, Calendar, MessageCircle, Folder, Link as LinkIcon, Pencil, FileText, Image as ImageIcon, Paperclip, Zap, User, LogOut, Info, Users } from 'lucide-react'
+import { alTocarFondo } from '@/lib/alTocarFondo'
 export const DEFAULT_TEMPLATE = [
   {
     id: 'kickoff', name: 'Kickoff y diagnóstico', icon: 'rocket', durationDays: 3,
@@ -360,7 +361,7 @@ function ApplyModal({ impls, onApply, onClose }) {
   const activeImpls = impls.filter(i => i.status === 'active')
 
   return (
-    <div className="te-modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
+    <div className="te-modal-overlay" {...alTocarFondo(onClose)}>
       <div className="te-modal">
         <div className="te-modal-title">¿Aplicar a implementaciones activas?</div>
         <div className="te-modal-sub">La plantilla ya fue guardada. Selecciona a cuáles clientes quieres aplicar los cambios de etapas y tareas. Las tareas ya completadas se conservan.</div>

@@ -74,7 +74,7 @@ export const GANCHOS = [
 ]
 
 const llenar = (t, p) => String(t || '')
-  .replace(/\{especialidad\}/g, nombreEspecialidad(p?.especialidad).toLowerCase())
+  .replace(/\{especialidad\}/g, (p?.especialidadNombre || nombreEspecialidad(p?.especialidad)).toLowerCase())
   .replace(/\{ciudad\}/g, p?.ciudad || 'su ciudad')
 
 export function gancho(id, p) {
@@ -92,7 +92,7 @@ export function sugerirGancho(p, hallazgos = [], stats = []) {
   const deEsta = stats.filter(s => s.especialidad === p?.especialidad && s.enviadas >= 10)
   if (deEsta.length) {
     const mejor = [...deEsta].sort((a, b) => b.respondieron / b.enviadas - a.respondieron / a.enviadas)[0]
-    return { id: mejor.gancho, por: `es el que más respuestas tiene en ${nombreEspecialidad(p.especialidad).toLowerCase()} (${Math.round(mejor.respondieron / mejor.enviadas * 100)}% de ${mejor.enviadas})` }
+    return { id: mejor.gancho, por: `es el que más respuestas tiene en ${(p.especialidadNombre || nombreEspecialidad(p.especialidad)).toLowerCase()} (${Math.round(mejor.respondieron / mejor.enviadas * 100)}% de ${mejor.enviadas})` }
   }
   const orden = ['respuesta_lenta', 'sin_agenda', 'sin_seguimiento', 'pacientes_fuera', 'resenas', 'redes_quietas']
   const encontrado = orden.find(h => hallazgos.includes(h))

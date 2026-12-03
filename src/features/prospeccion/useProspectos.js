@@ -23,17 +23,22 @@ export function useProspectos(orgId) {
   return { lista, error }
 }
 
-/** Quién es responsable de cada especialidad. Se guarda en la organización
- *  para que el alta asigne sola, sin que nadie escriba nombres. */
-export function useResponsables(orgId) {
-  const [mapa, setMapa] = useState({})
+/** Los ajustes de la prospección, compartidos por todo el equipo:
+ *  - responsables: quién lleva cada especialidad (el alta asigna sola);
+ *  - especialidades: las que el equipo agregó con el «+»;
+ *  - referencias: los números de partida de la calculadora por especialidad,
+ *    que con el tiempo se vuelven la base de datos de la industria. */
+export function useAjustesProspeccion(orgId) {
+  const [ajustes, setAjustes] = useState({ responsables: {}, especialidades: [], referencias: {} })
   useEffect(() => {
     if (!orgId) return
-    return onSnapshot(doc(db, 'organizations', orgId, 'settings', 'prospeccion'),
-      s => setMapa(s.data()?.responsables || {}), () => {})
+    return onSnapshot(doc(db, 'organizations', orgId, 'settings', 'prospeccion'), s => {
+      const d = s.data() || {}
+      setAjustes({ responsables: d.responsables || {}, especialidades: d.especialidades || [], referencias: d.referencias || {} })
+    }, () => {})
   }, [orgId])
-  const guardar = (nuevo) => setDoc(doc(db, 'organizations', orgId, 'settings', 'prospeccion'), { responsables: nuevo }, { merge: true })
-  return { mapa, guardar }
+  const guardar = (cambio) => setDoc(doc(db, 'organizations', orgId, 'settings', 'prospeccion'), cambio, { merge: true })
+  return { ...ajustes, guardar }
 }
 
 export function useEmbudos(orgId) {

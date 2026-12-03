@@ -11,6 +11,7 @@ import { DEFAULT_TEMPLATE } from './TemplateEditor'
 import TemplateEditorComponent from './TemplateEditor'
 import { PLANTILLAS, etapasDe, calcularFechasEtapas } from '@/lib/plantillasImplementacion'
 import { Acuerdos, Entregables, useAcuerdosEntregables } from '@/components/portal/AcuerdosEntregables'
+import { alTocarFondo } from '@/lib/alTocarFondo'
 
 // «2026-11-23» como fecha local: new Date('2026-11-23') la toma en UTC y en
 // México cae un día antes.
@@ -394,7 +395,7 @@ function NewClientModal({ onClose, onSave }) {
   }
 
   return (
-    <div className="ip-modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
+    <div className="ip-modal-overlay" {...alTocarFondo(onClose)}>
       <div className="ip-modal">
         <div className="ip-modal-title">Nueva implementación</div>
         <div className="ip-form-row">
@@ -470,7 +471,7 @@ function TaskCommentModal({ task, stageTask, implId, onClose }) {
   }
 
   return (
-    <div className="ip-modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
+    <div className="ip-modal-overlay" {...alTocarFondo(onClose)}>
       <div className="ip-modal">
         <div className="ip-modal-title"><MessageCircle size={14} style={{ marginRight: 6, display: "inline-block", marginBottom: -2 }} /> {stageTask.name}</div>
         <div style={{ fontSize: 17, color: 'var(--gray-4)', marginBottom: 16, lineHeight: 1.6 }}>

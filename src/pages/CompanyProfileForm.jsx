@@ -32,6 +32,7 @@ import {
   NOTICE_VERSION, NOTICE_DATE, NOTICE_SUMMARY, NOTICE_SECTIONS, LEGAL_NAME,
 } from '@/lib/confidentialityNotice'
 import { UploadZone, MaterialsSection, deleteMaterialFile } from '@/components/profile/ProfileUpload'
+import { alTocarFondo } from '@/lib/alTocarFondo'
 
 const THEME_KEY = 'cpb_theme'
 const LOGO = { dark: '/flowhub-logo2.png', light: '/logo.png' }
@@ -761,7 +762,7 @@ function TopBar({ theme, themeBtn, title, saveState, progress, onMenu }) {
 
 function NoticeModal({ onClose }) {
   return (
-    <div className="cpb-modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
+    <div className="cpb-modal-overlay" {...alTocarFondo(onClose)}>
       <div className="cpb-modal cpb-modal-wide">
         <div className="cpb-modal-head">
           <span className="cpb-modal-step">Confidencialidad y tratamiento de datos</span>
@@ -802,7 +803,7 @@ function InterviewModal({ onClose, onDone }) {
   }
 
   return (
-    <div className="cpb-modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
+    <div className="cpb-modal-overlay" {...alTocarFondo(onClose)}>
       <div className="cpb-modal">
         <div className="cpb-modal-head">
           <span className="cpb-modal-step">Pregunta {idx + 1} de {INTERVIEW_QUESTIONS.length}</span>

@@ -14,6 +14,7 @@ import { useEffect, useState } from 'react'
 import { collection, onSnapshot, doc, setDoc, deleteDoc, updateDoc, serverTimestamp } from 'firebase/firestore'
 import { auth, db } from '@/lib/firebase'
 import toast from 'react-hot-toast'
+import { alTocarFondo } from '@/lib/alTocarFondo'
 
 const MEDIOS = { reunion: 'Reunión', llamada: 'Llamada', whatsapp: 'WhatsApp', correo: 'Correo' }
 const ESTADOS = {
@@ -193,7 +194,7 @@ function EditorAcuerdo({ impl, item, existe, cerrar }) {
     cerrar()
   }
   return (
-    <div className="ae-modal-fondo" onClick={(e) => e.target === e.currentTarget && cerrar()}>
+    <div className="ae-modal-fondo" {...alTocarFondo(cerrar)}>
       <div className="ae-modal">
         <h3>{existe ? 'Editar acuerdo' : 'Registrar acuerdo'}</h3>
         <div className="ae-fila">

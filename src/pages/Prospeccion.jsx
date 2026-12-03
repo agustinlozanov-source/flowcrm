@@ -9,17 +9,19 @@
 import { useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import toast from 'react-hot-toast'
-import { Plus, Upload, Search, Users, CheckCircle2, Clock, XCircle, ArrowRightCircle, X, Download, ExternalLink, AlertTriangle, Mail } from 'lucide-react'
+import { Plus, Upload, Search, Users, CheckCircle2, Clock, XCircle, ArrowRightCircle, X, Download, ExternalLink, AlertTriangle, Mail, Copy, Calculator, Trash2 } from 'lucide-react'
 import EditorInvitacion from '@/features/prospeccion/EditorInvitacion'
+import { alTocarFondo } from '@/lib/alTocarFondo'
 import { useAuthStore } from '@/store/authStore'
 import { useTeam } from '@/hooks/useTeam'
 import { partirCSV, armarCSV, descargarTexto, normalizar } from '@/lib/csv'
 import {
-  ESPECIALIDADES, REVISION, ESTADOS_MX, PROSPECTO_VACIO, UMBRAL_INGRESO, COLUMNAS_PROSPECTOS,
-  nombreEspecialidad, nombreRevision, pideMotivo, faltantes, cedulaValida, filaAProspecto,
+  REVISION, ESTADOS_MX, PROSPECTO_VACIO, UMBRAL_INGRESO, COLUMNAS_PROSPECTOS, CALCULO_VACIO,
+  nombreRevision, pideMotivo, faltantes, cedulaValida, filaAProspecto,
+  todasLasEspecialidades, slugEspecialidad, calcularIngreso, GUIA_OCUPACION, DONDE_BUSCAR,
 } from '@/lib/prospeccion'
 import {
-  useProspectos, useResponsables, useEmbudos, buscarRepetidos, crearProspecto,
+  useProspectos, useAjustesProspeccion, useEmbudos, buscarRepetidos, crearProspecto,
   actualizarProspecto, pasarAEmbudo, Repetido,
 } from '@/features/prospeccion/useProspectos'
 
@@ -38,7 +40,17 @@ export default function Prospeccion() {
   const orgId = org?.id
   const { members } = useTeam()
   const { lista, error } = useProspectos(orgId)
-  const { mapa: responsables, guardar: guardarResponsables } = useResponsables(orgId)
+  const ajustes = useAjustesProspeccion(orgId)
+  const responsables = ajustes.responsables
+  const especialidades = todasLasEspecialidades(ajustes.especialidades)
+  const nombreEsp = (id) => especialidades.find(e => e.id === id)?.nombre || '—'
+  /* Las ciudades que el equipo ya escribió, por estado: aparecen como
+   * sugerencia para que «Monterrey» no se vuelva también «Mty». */
+  const ciudades = useMemo(() => {
+    const por = {}
+    for (const x of lista || []) if (x.ciudad) (por[x.estado || ''] ||= new Set()).add(x.ciudad.trim())
+    return Object.fromEntries(Object.entries(por).map(([k, v]) => [k, [...v].sort((a, b) => a.localeCompare(b, 'es'))]))
+  }, [lista])
   const embudos = useEmbudos(orgId)
 
   const [buscar, setBuscar] = useState('')
@@ -143,7 +155,7 @@ export default function Prospeccion() {
         </label>
         <select value={fEsp} onChange={e => setFEsp(e.target.value)} className="input !w-auto text-[13px]" aria-label="Especialidad">
           <option value="">Todas las especialidades</option>
-          {ESPECIALIDADES.map(e => <option key={e.id} value={e.id}>{e.nombre}</option>)}
+          {especialidades.map(e => <option key={e.id} value={e.id}>{e.nombre}</option>)}
         </select>
         <select value={fEstado} onChange={e => setFEstado(e.target.value)} className="input !w-auto text-[13px]" aria-label="Estado">
           <option value="">Todo México</option>
@@ -176,7 +188,7 @@ export default function Prospeccion() {
                   <div className="font-semibold text-primary">{p.nombre}</div>
                   {p.atiende && <div className="text-[11.5px] text-tertiary truncate max-w-[260px]">{p.atiende}</div>}
                 </td>
-                <td className="px-3 py-2.5 text-secondary">{nombreEspecialidad(p.especialidad)}</td>
+                <td className="px-3 py-2.5 text-secondary">{nombreEsp(p.especialidad)}</td>
                 <td className="px-3 py-2.5 text-secondary">{[p.ciudad, p.estado].filter(Boolean).join(', ') || '—'}</td>
                 <td className="px-3 py-2.5 text-secondary whitespace-nowrap">
                   {p.cedula || '—'}{p.cedula && (p.cedulaValidada ? <CheckCircle2 size={13} className="inline ml-1 text-green-600" aria-label="Validada en la SEP" /> : <Clock size={13} className="inline ml-1 text-amber-600" aria-label="Sin validar" />)}
@@ -197,13 +209,13 @@ export default function Prospeccion() {
 
       {abierto && (
         <Ficha
-          orgId={orgId} uid={user?.uid} members={members} responsables={responsables} embudos={embudos}
+          orgId={orgId} uid={user?.uid} members={members} ajustes={ajustes} especialidades={especialidades} ciudades={ciudades} embudos={embudos}
           prospecto={abierto === 'nuevo' ? null : abierto}
           cerrar={() => setAbierto(null)}
         />
       )}
       {importando && <Importar orgId={orgId} uid={user?.uid} members={members} responsables={responsables} cerrar={() => setImportando(false)} />}
-      {configurando && <Responsables members={members} mapa={responsables} guardar={guardarResponsables} cerrar={() => setConfigurando(false)} />}
+      {configurando && <Responsables members={members} especialidades={especialidades} mapa={responsables} guardar={(r) => ajustes.guardar({ responsables: r })} cerrar={() => setConfigurando(false)} />}
     </div>
   )
 }
@@ -212,8 +224,8 @@ export default function Prospeccion() {
 
 function Modal({ titulo, cerrar, children, ancho = 'max-w-3xl' }) {
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-start justify-center overflow-y-auto p-4 pt-[5vh]" onClick={cerrar}>
-      <div className={clsx('w-full bg-surface rounded-card shadow-card-md', ancho)} onClick={e => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-start justify-center overflow-y-auto p-4 pt-[5vh]" {...alTocarFondo(cerrar)}>
+      <div className={clsx('w-full bg-surface rounded-card shadow-card-md', ancho)}>
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-border">
           <h2 className="font-display text-[17px] font-extrabold text-primary">{titulo}</h2>
           <button onClick={cerrar} aria-label="Cerrar" className="p-1 text-tertiary hover:text-primary"><X size={18} /></button>
@@ -234,11 +246,32 @@ function Campo({ etiqueta, ayuda, children, ancho }) {
   )
 }
 
-function Ficha({ orgId, uid, members, responsables, embudos, prospecto, cerrar }) {
+function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos, prospecto, cerrar }) {
+  const responsables = ajustes.responsables
   const nuevo = !prospecto
   const [p, setP] = useState(() => prospecto
-    ? { ...PROSPECTO_VACIO, ...prospecto, ingresoMensual: prospecto.ingresoMensual ?? '' }
+    ? {
+        ...PROSPECTO_VACIO, ...prospecto, ingresoMensual: prospecto.ingresoMensual ?? '',
+        // Las fichas de antes tenían todas las fuentes en un solo cuadro.
+        fuentesOtras: prospecto.fuentesOtras?.length ? prospecto.fuentesOtras
+          : String(prospecto.fuentes || '').split(/\s+/).filter(u => /^https?:\/\//i.test(u)).map(url => ({ etiqueta: '', url })),
+      }
     : { ...PROSPECTO_VACIO, responsable: responsables[PROSPECTO_VACIO.especialidad] || uid || '' })
+  const [calculando, setCalculando] = useState(false)
+  const nombreEsp = (id) => especialidades.find(e => e.id === id)?.nombre || '—'
+
+  /* El «+» de la lista: agrega una especialidad para todo el equipo y la deja
+   * elegida. Regla de la casa: toda lista trae su «crear» adentro. */
+  const nuevaEspecialidad = async () => {
+    const nombre = window.prompt('Nombre de la especialidad')?.trim()
+    if (!nombre) return
+    const ya = especialidades.find(e => e.nombre.toLowerCase() === nombre.toLowerCase())
+    if (ya) return set('especialidad')(ya.id)
+    const nueva = { id: slugEspecialidad(nombre), nombre }
+    await ajustes.guardar({ especialidades: [...(ajustes.especialidades || []), nueva] })
+    set('especialidad')(nueva.id)
+    toast.success(`«${nombre}» agregada para todo el equipo`)
+  }
   const [repetidos, setRepetidos] = useState([])
   const [guardando, setGuardando] = useState(false)
   const [embudo, setEmbudo] = useState('')
@@ -307,17 +340,21 @@ function Ficha({ orgId, uid, members, responsables, embudos, prospecto, cerrar }
           <div className={clsx('rounded-card border px-3.5 py-2.5 text-[12.5px]', repetidoPorCedula ? 'bg-red-50 border-red-200 text-red-800' : 'bg-amber-50 border-amber-200 text-amber-900')}>
             <div className="flex items-center gap-1.5 font-semibold mb-1"><AlertTriangle size={14} /> {repetidoPorCedula ? 'Esta cédula ya está registrada' : 'Puede que ya esté registrado'}</div>
             {repetidos.map(r => (
-              <div key={r.id}>{r.nombre} · {nombreEspecialidad(r.especialidad)} · {[r.ciudad, r.estado].filter(Boolean).join(', ') || 'sin ciudad'} · {nombreRevision(r.revision)}</div>
+              <div key={r.id}>{r.nombre} · {nombreEsp(r.especialidad)} · {[r.ciudad, r.estado].filter(Boolean).join(', ') || 'sin ciudad'} · {nombreRevision(r.revision)}</div>
             ))}
           </div>
         )}
 
         <section className="grid gap-3 md:grid-cols-2">
-          <Campo etiqueta="Nombre completo"><input className="input" value={p.nombre} onChange={set('nombre')} placeholder="Como aparece en la SEP" /></Campo>
+          <Campo etiqueta="Nombre completo"><Entrada valor={p.nombre} cambiar={set('nombre')} placeholder="Como aparece en la SEP" /></Campo>
           <Campo etiqueta="Especialidad">
-            <select className="input" value={p.especialidad} onChange={set('especialidad')}>
-              {ESPECIALIDADES.map(e => <option key={e.id} value={e.id}>{e.nombre}</option>)}
-            </select>
+            <div className="flex gap-1.5">
+              <select className="input flex-1" value={p.especialidad} onChange={set('especialidad')}>
+                {especialidades.map(e => <option key={e.id} value={e.id}>{e.nombre}</option>)}
+              </select>
+              <button type="button" onClick={nuevaEspecialidad} title="Agregar especialidad" aria-label="Agregar especialidad"
+                className="shrink-0 grid place-items-center w-[38px] rounded-btn border border-border text-secondary hover:text-primary hover:bg-surface-2"><Plus size={16} /></button>
+            </div>
           </Campo>
           <Campo etiqueta="Estado">
             <select className="input" value={p.estado} onChange={set('estado')}>
@@ -325,9 +362,12 @@ function Ficha({ orgId, uid, members, responsables, embudos, prospecto, cerrar }
               {ESTADOS_MX.map(e => <option key={e} value={e}>{e}</option>)}
             </select>
           </Campo>
-          <Campo etiqueta="Ciudad o municipio"><input className="input" value={p.ciudad} onChange={set('ciudad')} /></Campo>
+          <Campo etiqueta="Ciudad o municipio" ayuda={(ciudades[p.estado] || []).length ? 'Sugiere las que el equipo ya registró en ese estado.' : undefined}>
+            <Entrada valor={p.ciudad} cambiar={set('ciudad')} lista="ciudades-del-estado" />
+            <datalist id="ciudades-del-estado">{(ciudades[p.estado] || []).map(c => <option key={c} value={c} />)}</datalist>
+          </Campo>
           <Campo etiqueta="Cédula profesional" ayuda="La llave de la base: no se puede registrar dos veces la misma.">
-            <input className="input" inputMode="numeric" value={p.cedula} onChange={set('cedula')} placeholder="7 u 8 dígitos" />
+            <Entrada valor={p.cedula} cambiar={set('cedula')} placeholder="7 u 8 dígitos" numerico />
           </Campo>
           <Campo etiqueta="Validación">
             <label className="flex items-center gap-2 h-[38px] text-[13px]">
@@ -339,27 +379,42 @@ function Ficha({ orgId, uid, members, responsables, embudos, prospecto, cerrar }
         </section>
 
         <section className="grid gap-3 md:grid-cols-2">
-          <Campo etiqueta="Dónde atiende" ayuda="Clínica, hospital o consultorio." ancho="md:col-span-2"><input className="input" value={p.atiende} onChange={set('atiende')} /></Campo>
-          <Campo etiqueta="Teléfono directo"><input className="input" value={p.telefono} onChange={set('telefono')} /></Campo>
-          <Campo etiqueta="WhatsApp"><input className="input" value={p.whatsapp} onChange={set('whatsapp')} /></Campo>
-          <Campo etiqueta="Correo"><input className="input" type="email" value={p.email} onChange={set('email')} /></Campo>
-          <Campo etiqueta="Teléfono de la clínica" ayuda="Cuando no hay contacto directo."><input className="input" value={p.telefonoClinica} onChange={set('telefonoClinica')} /></Campo>
-          <Campo etiqueta="Sitio web"><input className="input" value={p.sitio} onChange={set('sitio')} placeholder="https://" /></Campo>
-          <Campo etiqueta="Doctoralia"><input className="input" value={p.doctoralia} onChange={set('doctoralia')} placeholder="https://www.doctoralia.com.mx/…" /></Campo>
-          <Campo etiqueta="Instagram"><input className="input" value={p.instagram} onChange={set('instagram')} /></Campo>
-          <Campo etiqueta="Facebook"><input className="input" value={p.facebook} onChange={set('facebook')} /></Campo>
-          <Campo etiqueta="LinkedIn" ancho="md:col-span-2"><input className="input" value={p.linkedin} onChange={set('linkedin')} /></Campo>
+          <Campo etiqueta="Dónde atiende" ayuda="Clínica, hospital o consultorio." ancho="md:col-span-2"><Entrada valor={p.atiende} cambiar={set('atiende')} /></Campo>
+          <Campo etiqueta="Teléfono directo"><Entrada valor={p.telefono} cambiar={set('telefono')} /></Campo>
+          <Campo etiqueta="WhatsApp"><Entrada valor={p.whatsapp} cambiar={set('whatsapp')} /></Campo>
+          <Campo etiqueta="Correo"><Entrada valor={p.email} cambiar={set('email')} tipo="email" /></Campo>
+          <Campo etiqueta="Teléfono de la clínica" ayuda="Cuando no hay contacto directo."><Entrada valor={p.telefonoClinica} cambiar={set('telefonoClinica')} /></Campo>
+          <Campo etiqueta="Sitio web"><Entrada valor={p.sitio} cambiar={set('sitio')} placeholder="https://" /></Campo>
+          <Campo etiqueta="Doctoralia"><Entrada valor={p.doctoralia} cambiar={set('doctoralia')} placeholder="https://www.doctoralia.com.mx/…" /></Campo>
+          <Campo etiqueta="Instagram"><Entrada valor={p.instagram} cambiar={set('instagram')} /></Campo>
+          <Campo etiqueta="Facebook"><Entrada valor={p.facebook} cambiar={set('facebook')} /></Campo>
+          <Campo etiqueta="LinkedIn" ancho="md:col-span-2"><Entrada valor={p.linkedin} cambiar={set('linkedin')} /></Campo>
         </section>
 
-        <section className="grid gap-3 md:grid-cols-2">
-          <Campo etiqueta="Ingreso mensual estimado (MXN)" ayuda={`El filtro del equipo: ${pesos(UMBRAL_INGRESO)} al mes.`}>
-            <input className="input" inputMode="numeric" value={p.ingresoMensual} onChange={e => set('ingresoMensual')(e.target.value.replace(/[^\d]/g, ''))} />
-          </Campo>
-          <Campo etiqueta="Cómo se estimó"><input className="input" value={p.ingresoComo} onChange={set('ingresoComo')} placeholder="Ej. 3 médicos × 15 consultas × $1,200 × 22 días" /></Campo>
-          <Campo etiqueta="Fuentes" ayuda="Los enlaces que respaldan la ficha, uno por renglón." ancho="md:col-span-2">
-            <textarea className="input min-h-[64px]" value={p.fuentes} onChange={set('fuentes')} />
-          </Campo>
+        <section className="space-y-3">
+          <div className="grid gap-3 md:grid-cols-2">
+            <Campo etiqueta="Ingreso mensual estimado (MXN)" ayuda={`El filtro del equipo: ${pesos(UMBRAL_INGRESO)} al mes.`}>
+              <div className="flex gap-1.5">
+                <div className="flex-1"><Entrada valor={p.ingresoMensual} cambiar={v => set('ingresoMensual')(String(v?.target ? v.target.value : v).replace(/[^\d]/g, ''))} numerico /></div>
+                <button type="button" onClick={() => setCalculando(c => !c)}
+                  className={clsx('shrink-0 inline-flex items-center gap-1.5 px-3 rounded-btn border text-[12.5px] font-semibold', calculando ? 'border-primary bg-primary text-white' : 'border-border text-secondary hover:text-primary')}>
+                  <Calculator size={14} /> Calcular
+                </button>
+              </div>
+            </Campo>
+            <Campo etiqueta="Cómo se estimó" ayuda="Lo escribe la calculadora; se puede ajustar."><Entrada valor={p.ingresoComo} cambiar={set('ingresoComo')} /></Campo>
+          </div>
+          {calculando && (
+            <Calculadora
+              inicial={p.calculo} especialidad={p.especialidad} nombreEsp={nombreEsp}
+              referencia={ajustes.referencias?.[p.especialidad]}
+              guardarReferencia={(r) => ajustes.guardar({ referencias: { ...(ajustes.referencias || {}), [p.especialidad]: r } }).then(() => toast.success(`Referencias de ${nombreEsp(p.especialidad)} guardadas para el equipo`))}
+              usar={(calculo, r) => { setP(x => ({ ...x, calculo, ingresoMensual: String(r.total), ingresoComo: r.texto })); setCalculando(false) }}
+            />
+          )}
         </section>
+
+        <Fuentes p={p} setP={setP} />
 
         <section className="grid gap-3 md:grid-cols-2">
           <Campo etiqueta="Revisión">
@@ -426,20 +481,160 @@ function Ficha({ orgId, uid, members, responsables, embudos, prospecto, cerrar }
           {guardando ? 'Guardando…' : nuevo ? 'Registrar' : 'Guardar'}
         </button>
       </div>
-      {invitando && <EditorInvitacion orgId={orgId} uid={uid} prospecto={{ ...prospecto, ...p, id: prospecto.id }} cerrar={() => setInvitando(false)} />}
+      {invitando && <EditorInvitacion orgId={orgId} uid={uid} prospecto={{ ...prospecto, ...p, id: prospecto.id, especialidadNombre: nombreEsp(p.especialidad) }} cerrar={() => setInvitando(false)} />}
     </Modal>
+  )
+}
+
+/* ── Piezas de la ficha ────────────────────────────────────────────────── */
+
+/** Un campo con su botón de copiar: los datos de una ficha se llevan a
+ *  otros lados (WhatsApp, la SEP, el buscador) y copiarlos a mano los corta. */
+function Entrada({ valor, cambiar, placeholder, tipo = 'text', numerico = false, lista }) {
+  const v = valor ?? ''
+  const copiar = () => navigator.clipboard.writeText(String(v)).then(() => toast.success('Copiado'))
+  return (
+    <div className="relative">
+      <input className="input pr-9" type={tipo} value={v} onChange={cambiar} placeholder={placeholder}
+        inputMode={numerico ? 'numeric' : undefined} list={lista} />
+      {String(v).trim() && (
+        <button type="button" onClick={copiar} title="Copiar" aria-label="Copiar"
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 grid size-7 place-items-center rounded-md text-tertiary hover:bg-surface-2 hover:text-primary">
+          <Copy size={14} />
+        </button>
+      )}
+    </div>
+  )
+}
+
+const pista = (k) => <span className="block text-[11px] text-tertiary mt-1">{DONDE_BUSCAR[k]}</span>
+
+function Filas({ titulo, ayuda, filas, cambiar, conDonde }) {
+  const set = (i, k, v) => cambiar(filas.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
+  return (
+    <div>
+      <p className="text-[12px] font-semibold text-secondary">{titulo}</p>
+      {pista(ayuda)}
+      <div className="mt-2 space-y-1.5">
+        {filas.map((x, i) => (
+          <div key={i} className="grid gap-1.5 grid-cols-[minmax(0,1fr)_110px_80px_auto] items-center">
+            <input className="input" placeholder={conDonde ? 'Cirugía o procedimiento' : 'Concepto'} value={x.nombre || ''} onChange={e => set(i, 'nombre', e.target.value)} />
+            <input className="input" inputMode="numeric" placeholder="Precio" value={x.precio || ''} onChange={e => set(i, 'precio', e.target.value.replace(/[^\d]/g, ''))} />
+            <input className="input" inputMode="numeric" placeholder="Al mes" value={x.alMes || ''} onChange={e => set(i, 'alMes', e.target.value.replace(/[^\d.]/g, ''))} />
+            <button type="button" onClick={() => cambiar(filas.filter((_, j) => j !== i))} aria-label="Quitar" className="p-1.5 text-tertiary hover:text-red-600"><Trash2 size={14} /></button>
+            {conDonde && <input className="input col-span-3" placeholder="Dónde lo hace (clínica, hospital…)" value={x.donde || ''} onChange={e => set(i, 'donde', e.target.value)} />}
+          </div>
+        ))}
+        <button type="button" onClick={() => cambiar([...filas, { nombre: '', precio: '', alMes: '', donde: '' }])} className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-accent-blue">
+          <Plus size={13} /> Agregar
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/* La calculadora del ingreso del médico. Cada dato dice dónde buscarlo: la
+ * idea es que el equipo aprenda a estimar con precisión, no que adivine. Las
+ * referencias por especialidad se cargan con un botón y se guardan con otro:
+ * así la base de la industria se arma sola, ficha por ficha. */
+function Calculadora({ inicial, especialidad, nombreEsp, referencia, guardarReferencia, usar }) {
+  const [c, setC] = useState(() => ({ ...CALCULO_VACIO, ...(inicial || {}) }))
+  const r = calcularIngreso(c)
+  const set = (k) => (e) => setC(x => ({ ...x, [k]: e.target.value.replace(/[^\d.]/g, '') }))
+  const pesos = (n) => '$' + Math.round(n || 0).toLocaleString('es-MX')
+  return (
+    <div className="rounded-card border border-border bg-surface-2 p-4 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-display text-[14px] font-extrabold text-primary">El ingreso del médico, paso a paso</p>
+        <div className="flex gap-3 text-[12px] font-semibold">
+          {referencia && <button type="button" onClick={() => setC(x => ({ ...x, ...referencia }))} className="text-accent-blue">Usar referencias de {nombreEsp(especialidad)}</button>}
+          <button type="button" onClick={() => guardarReferencia({ precioConsulta: c.precioConsulta, minutos: c.minutos, procedimientos: c.procedimientos.map(({ nombre, precio }) => ({ nombre, precio, alMes: '', donde: '' })) })} className="text-secondary hover:text-primary">
+            Guardar como referencia
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <p className="text-[12px] font-semibold text-secondary mb-2">1. Sus consultas</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Campo etiqueta="Precio de consulta">
+            <input className="input" inputMode="numeric" value={c.precioConsulta} onChange={set('precioConsulta')} />{pista('precioConsulta')}
+          </Campo>
+          <Campo etiqueta="Horas de consulta a la semana">
+            <input className="input" inputMode="numeric" value={c.horasSemana} onChange={set('horasSemana')} />{pista('horasSemana')}
+          </Campo>
+          <Campo etiqueta="Minutos por consulta">
+            <input className="input" inputMode="numeric" value={c.minutos} onChange={set('minutos')} />{pista('minutos')}
+          </Campo>
+          <Campo etiqueta="Ocupación de su agenda (%)">
+            <input className="input" inputMode="numeric" value={c.ocupacion} onChange={set('ocupacion')} />{pista('ocupacion')}
+            <span className="mt-1.5 flex flex-wrap gap-1">
+              {GUIA_OCUPACION.map(g => (
+                <button key={g.cuando} type="button" onClick={() => setC(x => ({ ...x, ocupacion: g.ocupacion }))}
+                  className={clsx('rounded-full border px-2 py-0.5 text-[11px]', Number(c.ocupacion) === g.ocupacion ? 'border-primary bg-primary text-white' : 'border-border text-secondary')}>
+                  Próxima cita: {g.cuando.toLowerCase()} → {g.ocupacion}%
+                </button>
+              ))}
+            </span>
+          </Campo>
+        </div>
+        {r.consultasMes > 0 && <p className="mt-2 text-[12px] text-secondary">≈ {r.consultasMes.toLocaleString('es-MX')} consultas al mes · {pesos(r.deConsultas)}</p>}
+      </div>
+
+      <Filas titulo="2. Sus cirugías y procedimientos, también los que opera fuera" ayuda="procedimientos" filas={c.procedimientos} cambiar={v => setC(x => ({ ...x, procedimientos: v }))} conDonde />
+      <Filas titulo="3. Otros ingresos" ayuda="otros" filas={c.otros} cambiar={v => setC(x => ({ ...x, otros: v }))} />
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+        <div>
+          <p className="text-[11.5px] text-secondary">Ingreso mensual estimado</p>
+          <p className={clsx('font-display text-[24px] font-extrabold leading-tight', r.total >= UMBRAL_INGRESO ? 'text-green-700' : 'text-primary')}>{pesos(r.total)}</p>
+          <p className="text-[11px] text-tertiary">{r.total >= UMBRAL_INGRESO ? 'Pasa el filtro del equipo.' : `Debajo del filtro de ${pesos(UMBRAL_INGRESO)}.`}</p>
+        </div>
+        <button type="button" disabled={!r.total} onClick={() => usar(c, r)} className="px-4 py-2 rounded-btn bg-primary text-white text-[13px] font-bold disabled:opacity-40">
+          Usar este cálculo
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** Las fuentes, cada una en su lugar, para saber qué respalda qué. */
+function Fuentes({ p, setP }) {
+  const set = (k) => (e) => setP(x => ({ ...x, [k]: e?.target ? e.target.value : e }))
+  const otras = p.fuentesOtras || []
+  const setOtras = (v) => setP(x => ({ ...x, fuentesOtras: v }))
+  return (
+    <section className="space-y-3">
+      <p className="text-[12px] font-semibold text-secondary">Fuentes y evidencia <span className="font-normal text-tertiary">· entre más, mejor</span></p>
+      <div className="grid gap-3 md:grid-cols-2">
+        <Campo etiqueta="Consulta de su cédula en la SEP" ayuda="El enlace o la captura del resultado."><Entrada valor={p.fuenteSep} cambiar={set('fuenteSep')} placeholder="https://" /></Campo>
+        <Campo etiqueta="Su consultorio en Google Maps" ayuda="Ahí están las fotos, las reseñas y los horarios."><Entrada valor={p.fuenteMaps} cambiar={set('fuenteMaps')} placeholder="https://maps.google.com/…" /></Campo>
+      </div>
+      <div className="space-y-1.5">
+        {otras.map((x, i) => (
+          <div key={i} className="grid gap-1.5 grid-cols-[160px_minmax(0,1fr)_auto] items-center">
+            <input className="input" placeholder="Qué es" value={x.etiqueta || ''} onChange={e => setOtras(otras.map((y, j) => (j === i ? { ...y, etiqueta: e.target.value } : y)))} />
+            <Entrada valor={x.url || ''} cambiar={e => setOtras(otras.map((y, j) => (j === i ? { ...y, url: e.target.value } : y)))} placeholder="https://" />
+            <button type="button" onClick={() => setOtras(otras.filter((_, j) => j !== i))} aria-label="Quitar fuente" className="p-1.5 text-tertiary hover:text-red-600"><Trash2 size={14} /></button>
+          </div>
+        ))}
+        <button type="button" onClick={() => setOtras([...otras, { etiqueta: '', url: '' }])} className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-accent-blue">
+          <Plus size={13} /> Otra fuente (hospital donde opera, nota de prensa, perfil en otro directorio…)
+        </button>
+      </div>
+    </section>
   )
 }
 
 /* ── Responsables por especialidad ─────────────────────────────────────── */
 
-function Responsables({ members, mapa, guardar, cerrar }) {
+function Responsables({ members, especialidades, mapa, guardar, cerrar }) {
   const [m, setM] = useState({ ...mapa })
   return (
     <Modal titulo="Responsables por especialidad" cerrar={cerrar} ancho="max-w-lg">
       <div className="p-5 space-y-3">
         <p className="text-[12.5px] text-secondary">Cada alta nueva se le asigna sola a la persona de su especialidad. Se puede cambiar en cada ficha.</p>
-        {ESPECIALIDADES.filter(e => e.id !== 'otra').map(e => (
+        {especialidades.filter(e => e.id !== 'otra').map(e => (
           <Campo key={e.id} etiqueta={e.nombre}>
             <select className="input" value={m[e.id] || ''} onChange={ev => setM(x => ({ ...x, [e.id]: ev.target.value }))}>
               <option value="">Sin responsable</option>

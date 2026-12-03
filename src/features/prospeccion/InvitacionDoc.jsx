@@ -59,7 +59,7 @@ export default function InvitacionDoc({ inv, onCta }) {
             {m.nombre || 'Nombre del médico'}
           </h1>
           <p className="mt-2 text-[15px] text-[#3a3a3c]">
-            {[nombreEspecialidad(m.especialidad), m.atiende, [m.ciudad, m.estado].filter(Boolean).join(', ')].filter(x => x && x !== '—').join(' · ')}
+            {[m.especialidadNombre || nombreEspecialidad(m.especialidad), m.atiende, [m.ciudad, m.estado].filter(Boolean).join(', ')].filter(x => x && x !== '—').join(' · ')}
           </p>
         </div>
 

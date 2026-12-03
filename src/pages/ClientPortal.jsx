@@ -9,6 +9,7 @@ import { auth, db } from '@/lib/firebase'
 import { etapasDe } from '@/lib/plantillasImplementacion'
 import { Acuerdos, Entregables, useAcuerdosEntregables } from '@/components/portal/AcuerdosEntregables'
 import clsx from 'clsx'
+import { alTocarFondo } from '@/lib/alTocarFondo'
 
 // ─── TEMPLATE STAGES (same as admin) ───
 const TEMPLATE_STAGES = [
@@ -481,7 +482,7 @@ function TaskComments({ task, implId, clientName, onClose }) {
   }
 
   return (
-    <div className="cp-modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
+    <div className="cp-modal-overlay" {...alTocarFondo(onClose)}>
       <div className="cp-modal">
         <div className="cp-modal-title"><MessageCircle size={14} style={{ marginRight: 6, display: "inline-block", marginBottom: -2 }} /> {task.name}</div>
         <div style={{ fontSize: 17, color: 'var(--gray-4)', marginBottom: 16, lineHeight: 1.6, padding: '8px 12px', background: 'var(--cp-surface-4)', borderRadius: 8, border: '1px solid var(--cp-border-soft)' }}>

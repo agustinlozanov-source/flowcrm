@@ -17,6 +17,7 @@ import PipelineBuilder from './PipelineBuilder'
 import CompanyProfilesPanel from './CompanyProfilesPanel'
 import { ADDONS, tieneExtra } from '@/lib/addons'
 import { BarChart as ReBarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts'
+import { alTocarFondo } from '@/lib/alTocarFondo'
 
 // ─── DIAGNOSTICO CONFIG ───
 const DEFAULT_DIAG_CATEGORIES = [
@@ -547,7 +548,7 @@ const css = `
 // ─── HELPER COMPONENTS ───
 function Modal({ title, onClose, children, actions, light = false }) {
   return (
-    <div className="sa-modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
+    <div className="sa-modal-overlay" {...alTocarFondo(onClose)}>
       <div className={light ? 'sa-modal-light' : 'sa-modal'}>
         <div className="sa-modal-title">{title}</div>
         {children}
