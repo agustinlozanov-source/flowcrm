@@ -312,7 +312,7 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, cerrar }) {
               <Campo etiqueta="Tu WhatsApp (botón «Hablar con…»)">
                 <input className="input" value={inv.ctas?.asesor || ''} onChange={campo('ctas.asesor')} />
               </Campo>
-              <Campo etiqueta="Video (botón «Véalo en 20 segundos»)" ayuda="El enlace al video. Sin enlace, el botón no sale. Se recuerda para todas.">
+              <Campo etiqueta="Video (botón «Vea cómo funciona»)" ayuda="Un enlace de YouTube o a un archivo MP4. Sin enlace, el botón no sale. El video de la empresa ya viene incluido. Se recuerda para todas.">
                 <input className="input" value={inv.video || ''} onChange={campo('video')} placeholder="https://…" />
               </Campo>
             </Bloque>

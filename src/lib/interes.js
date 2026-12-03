@@ -12,7 +12,8 @@ export const EVENTOS = {
   sitio: { texto: 'Entró a conocer más de Flow Hub', puntos: 10 },
   linkedin: { texto: 'Vio el LinkedIn de quien la mandó', puntos: 10 },
   correo: { texto: 'Tocó el correo', puntos: 15 },
-  video: { texto: 'Vio el video', puntos: 15 },
+  video: { texto: 'Vio el video de cómo funciona', puntos: 15 },
+  institucional: { texto: 'Vio el video de la empresa', puntos: 15 },
   asesor: { texto: 'Tocó «Hablar con una persona»', puntos: 50 },
   agente: { texto: 'Tocó «Agendar mi demo»', puntos: 60 },
 }

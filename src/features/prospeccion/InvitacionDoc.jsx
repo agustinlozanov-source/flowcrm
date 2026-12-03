@@ -8,13 +8,14 @@
  * Cada botón avisa con `onEvento`, que es de donde sale la puntuación de
  * interés (ver src/lib/interes.js).
  */
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import {
   SearchCheck, TrendingUp, Rocket, Stethoscope, ReceiptText, CalendarCheck, MessageCircle, Play, Globe, ChevronDown,
   BotMessageSquare, Headset, UserRoundCheck, Database, LineChart, FileBarChart, Cpu, Compass, GraduationCap, Linkedin, Mail, LayoutGrid,
 } from 'lucide-react'
 import { PILARES, VENTAJAS, afirmaAlgo, enlacesDe } from '@/lib/invitacion'
 import { nombreEspecialidad } from '@/lib/prospeccion'
+import VideosFlowHub from './VideosFlowHub'
 
 const DEGRADADO = 'linear-gradient(110deg, #1aab99, #0066ff, #3533cd)'
 const TITULAR = { fontFamily: "'Plus Jakarta Sans', Inter, Arial, sans-serif" }
@@ -66,8 +67,11 @@ function Ventaja({ v, alTocar }) {
  * @param onEvento  (evento, detalle) => void · registra lo que toca el médico
  * @param rastreo   enlace público de la invitación. Con él los botones pasan
  *                  primero por ahí: es lo que permite contar los del PDF.
+ * @param abrir     'sitio' o 'video' · llega del PDF y abre los videos de una vez
  */
-export default function InvitacionDoc({ inv, onEvento, rastreo }) {
+export default function InvitacionDoc({ inv, onEvento, rastreo, abrir }) {
+  // Qué panel de videos está abierto: 'lista', 'video' o nada.
+  const [videos, setVideos] = useState(abrir === 'video' ? 'video' : abrir ? 'lista' : '')
   const m = inv.medico || {}
   const a = inv.asesor || {}
   const c = inv.cotizacion || {}
@@ -75,15 +79,22 @@ export default function InvitacionDoc({ inv, onEvento, rastreo }) {
   const total = partidas.reduce((s, x) => s + (Number(x.precio) || 0), 0)
   const enlaces = enlacesDe(inv)
   const avisar = (e, d) => onEvento?.(e, d)
+  const cerrarVideos = useCallback(() => setVideos(''), [])
   const boton = (e) => ({
     href: rastreo && e !== 'correo' ? `${rastreo}?ir=${e}` : enlaces[e],
     ...(e === 'correo' ? {} : { target: '_blank', rel: 'noreferrer' }),
-    onClick: () => avisar(e),
+    onClick: (ev) => {
+      avisar(e)
+      if (rastreo || !['sitio', 'video'].includes(e)) return
+      ev.preventDefault()
+      setVideos(e === 'video' ? 'video' : 'lista')
+    },
   })
   const clase = 'inline-flex items-center justify-center gap-2 rounded-full px-6 py-3.5 text-[15px] font-bold no-underline'
 
   return (
     <article className="bg-white text-[#070708] font-sans" style={{ fontFamily: "Inter, 'Helvetica Neue', Arial, sans-serif" }}>
+      {videos && <VideosFlowHub video={enlaces.video} sitio={enlaces.sitio} inicial={videos} onEvento={avisar} onCerrar={cerrarVideos} />}
       {/* Portada */}
       <header className="bg-[#070708] text-white">
         <div className="h-[6px]" style={{ background: DEGRADADO }} />
@@ -103,7 +114,7 @@ export default function InvitacionDoc({ inv, onEvento, rastreo }) {
           </p>
           {(enlaces.video || enlaces.agente) && (
             <div className="mt-8 flex flex-col sm:flex-row gap-3">
-              {enlaces.video && <a {...boton('video')} className={`${clase} bg-white text-[#070708]`}><Play size={18} /> Véalo en 20 segundos</a>}
+              {enlaces.video && <a {...boton('video')} className={`${clase} bg-white text-[#070708]`}><Play size={18} /> Vea cómo funciona</a>}
               {enlaces.agente && <a {...boton('agente')} className={`${clase} text-white`} style={{ background: '#0058db' }}><CalendarCheck size={18} /> Agendar mi demo</a>}
             </div>
           )}

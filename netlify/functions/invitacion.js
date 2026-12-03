@@ -25,7 +25,7 @@ const valido = (s) => /^[A-Za-z0-9_-]{6,64}$/.test(String(s || ''))
 // Solo lo que se pinta. Ni notas internas, ni quién la creó, ni los conteos.
 const PUBLICO = ['codigo', 'fecha', 'medico', 'gancho', 'costo', 'propuesta', 'prueba', 'cotizacion', 'ctas', 'asesor', 'video']
 
-const EVENTOS = ['vista', 'leyo', 'ventaja', 'sitio', 'linkedin', 'correo', 'video', 'asesor', 'agente']
+const EVENTOS = ['vista', 'leyo', 'ventaja', 'sitio', 'linkedin', 'correo', 'video', 'institucional', 'asesor', 'agente']
 // El paso a paso se corta aquí: la página es pública y el documento no puede
 // crecer sin límite. Los conteos siguen.
 const MAX_RECORRIDO = 200
