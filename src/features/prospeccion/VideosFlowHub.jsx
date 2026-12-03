@@ -1,6 +1,6 @@
-/* Los dos videos que abre «Conocer más de Flow Hub»: cómo funciona (el enlace
- * que se pone en el editor) y quiénes somos (el archivo de public/videos).
- * Sin enlace, el primero no sale. */
+/* Los dos videos que abre «Conocer más de Flow Hub»: cómo funciona y
+ * quiénes somos. Los dos archivos viven en public/videos; el primero se puede
+ * cambiar por otro enlace desde el editor de la invitación. */
 import { useEffect, useState } from 'react'
 import { ChevronLeft, Globe, Play, X } from 'lucide-react'
 

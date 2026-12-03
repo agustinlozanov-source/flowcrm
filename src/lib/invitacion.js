@@ -210,7 +210,8 @@ export function enlacesDe(inv) {
   return {
     agente: inv?.ctas?.agente ? waLink(inv.ctas.agente, `Hola, soy ${inv.medico?.nombre || 'médico'}. Quiero agendar mi demo de Flow Hub. ${ref}`) : '',
     asesor: inv?.ctas?.asesor ? waLink(inv.ctas.asesor, `Hola ${a.nombre?.split(' ')[0] || ''}, recibí la invitación de Flow Hub. ${ref}`) : '',
-    video: enlaceWeb(inv?.video),
+    // El de Laura viene incluido; un enlace propio en la invitación lo reemplaza.
+    video: enlaceWeb(inv?.video) || '/videos/flowhub-como-funciona.mp4',
     linkedin: enlaceWeb(a.linkedin),
     sitio: 'https://flowhub.team',
     correo: a.correo ? `mailto:${a.correo}` : '',
