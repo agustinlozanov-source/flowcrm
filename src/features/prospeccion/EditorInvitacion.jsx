@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import clsx from 'clsx'
 import toast from 'react-hot-toast'
-import { X, Copy, ExternalLink, FileDown, MessageCircle, Plus, Trash2, Lightbulb, Check } from 'lucide-react'
+import { X, Copy, ExternalLink, FileDown, MessageCircle, Plus, Trash2, Lightbulb } from 'lucide-react'
 import { collection, doc, getDoc, getDocs, limit, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import {
@@ -18,6 +18,7 @@ import {
 } from '@/lib/invitacion'
 import { subirFotoPersona } from '@/lib/fotoPersona'
 import InvitacionDoc from './InvitacionDoc'
+import EstadoInvitacion, { cambiarEstado } from './EstadoInvitacion'
 
 const idAleatorio = () => Array.from(crypto.getRandomValues(new Uint8Array(15)), b => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 57]).join('')
 
@@ -201,12 +202,10 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, cerrar }) {
     setSubiendo(false)
   }
 
-  const marcar = async (campo, valor) => {
-    if (!id) return
-    setEstado(s => ({ ...s, [campo]: valor }))
-    await updateDoc(doc(db, 'organizations', orgId, 'invitaciones', id), {
-      [campo]: valor, ...(valor ? { [`${campo}En`]: serverTimestamp() } : {}),
-    }).catch(e => toast.error(e.message))
+  const marcarEnviada = () => {
+    if (estado.enviada) return
+    setEstado(s => ({ ...s, enviada: true }))
+    cambiarEstado({ orgId, uid, inv: { id, ...estado }, prospecto: p, estado: 'enviada' })
   }
 
   const mensaje = enlace ? mensajeWhatsApp(inv, enlace) : ''
@@ -361,17 +360,11 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, cerrar }) {
               <a href={`${enlace}?imprimir=1`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn border border-border text-[13px] font-semibold"><FileDown size={14} /> PDF</a>
               <button onClick={() => copiar(mensaje, 'Mensaje copiado')} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn border border-border text-[13px] font-semibold"><Copy size={14} /> Mensaje de WhatsApp</button>
               {telMedico && (
-                <a href={waLink(telMedico, mensaje)} target="_blank" rel="noreferrer" onClick={() => !estado.enviada && marcar('enviada', true)}
+                <a href={waLink(telMedico, mensaje)} target="_blank" rel="noreferrer" onClick={marcarEnviada}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn bg-[#25D366] text-white text-[13px] font-bold"><MessageCircle size={14} /> Mandar por WhatsApp</a>
               )}
               <span className="flex-1" />
-              <label className="flex items-center gap-1.5 text-[12.5px] text-secondary">
-                <input type="checkbox" checked={estado.enviada} onChange={e => marcar('enviada', e.target.checked)} className="size-4" /> Enviada
-              </label>
-              <label className="flex items-center gap-1.5 text-[12.5px] text-secondary">
-                <input type="checkbox" checked={estado.respondio} onChange={e => marcar('respondio', e.target.checked)} className="size-4" />
-                Respondió {estado.respondio && <Check size={13} className="text-green-600" />}
-              </label>
+              <EstadoInvitacion orgId={orgId} uid={uid} inv={{ id, ...estado }} prospecto={p} alCambiar={x => setEstado(s => ({ ...s, ...x }))} />
             </>
           )}
         </div>

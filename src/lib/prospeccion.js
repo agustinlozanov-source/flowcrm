@@ -187,6 +187,15 @@ export function calcularIngreso(c = {}) {
 
 /* ── Importar por CSV ──────────────────────────────────────────────────── */
 
+export const etapaContactado = (etapas) => etapas.find(e => /contactad/i.test(e.name))
+
+/** La etapa que le toca al médico: la configurada en Ajustes si es de este
+ *  embudo; si no, la primera, o «Contactado» cuando ya respondió. */
+export function etapaPara(etapas, respondio, cfg) {
+  const elegida = etapas.find(e => e.id === (respondio ? cfg?.respondio : cfg?.enviada))
+  return elegida || (respondio && etapaContactado(etapas)) || etapas[0]
+}
+
 export const COLUMNAS_PROSPECTOS = [
   ['nombre', 'Nombre completo'],
   ['especialidad', 'Especialidad'],

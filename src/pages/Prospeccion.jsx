@@ -11,6 +11,7 @@ import clsx from 'clsx'
 import toast from 'react-hot-toast'
 import { Plus, Upload, Search, Users, CheckCircle2, Clock, XCircle, ArrowRightCircle, X, Download, ExternalLink, AlertTriangle, Mail, Eye, Pencil, Copy, Calculator, Trash2 } from 'lucide-react'
 import EditorInvitacion from '@/features/prospeccion/EditorInvitacion'
+import EstadoInvitacion from '@/features/prospeccion/EstadoInvitacion'
 import Interes from '@/features/prospeccion/Interes'
 import { interesDe } from '@/lib/interes'
 import { alTocarFondo } from '@/lib/alTocarFondo'
@@ -20,7 +21,7 @@ import { partirCSV, armarCSV, descargarTexto, normalizar } from '@/lib/csv'
 import {
   REVISION, ESTADOS_MX, PROSPECTO_VACIO, UMBRAL_INGRESO, COLUMNAS_PROSPECTOS, CALCULO_VACIO,
   nombreRevision, pideMotivo, faltantes, cedulaValida, filaAProspecto, prospectoAFila,
-  todasLasEspecialidades, slugEspecialidad, calcularIngreso, GUIA_OCUPACION, DONDE_BUSCAR,
+  todasLasEspecialidades, slugEspecialidad, etapaPara, calcularIngreso, GUIA_OCUPACION, DONDE_BUSCAR,
 } from '@/lib/prospeccion'
 import {
   useProspectos, useAjustesProspeccion, useEmbudos, useInvitaciones, buscarRepetidos, crearProspecto,
@@ -76,6 +77,9 @@ export default function Prospeccion() {
   const [marcados, setMarcados] = useState(() => new Set())
   const [asignarA, setAsignarA] = useState('')
   const [asignando, setAsignando] = useState(false)
+  const [embudoA, setEmbudoA] = useState('')
+  const [pasando, setPasando] = useState(false)
+  const embudoDestino = embudoA || ajustes.embudo?.id || ''
 
   const nombreDe = (uid) => members.find(m => m.id === uid)?.name || (uid ? 'Alguien que ya no está' : 'Sin responsable')
 
@@ -110,6 +114,25 @@ export default function Prospeccion() {
       setAsignarA('')
     } catch (e) { toast.error(`No se pudo asignar: ${e.message}`) }
     setAsignando(false)
+  }
+
+  const pasar = async () => {
+    const nuevos = elegidos.filter(p => !p.leadId)
+    if (!nuevos.length) return toast.error('Los seleccionados ya están en un embudo')
+    const sinAceptar = nuevos.filter(p => p.revision !== 'aceptado').length
+    if (sinAceptar && !window.confirm(`${sinAceptar} de ${nuevos.length} no ${sinAceptar === 1 ? 'está Aceptado' : 'están Aceptados'}. ¿Pasarlos al embudo de todos modos?`)) return
+    setPasando(true)
+    const fallaron = []
+    for (const p of nuevos) {
+      try { await pasarAEmbudo(orgId, { ...p, especialidadNombre: nombreEsp(p.especialidad) }, embudoDestino, user?.uid) }
+      catch (e) { console.error('[embudo]', e); fallaron.push(p) }
+    }
+    const bien = nuevos.length - fallaron.length
+    if (bien) toast.success(`${bien} ${bien === 1 ? 'médico ya es lead' : 'médicos ya son leads'} en ${embudos.find(e => e.id === embudoDestino)?.name}`)
+    if (fallaron.length) toast.error(`No se pudo pasar a ${fallaron.map(p => p.nombre).join(', ')}`)
+    // Los que fallaron se quedan marcados, para reintentar.
+    setMarcados(new Set(fallaron.map(p => p.id)))
+    setPasando(false)
   }
 
   const exportar = () => {
@@ -148,7 +171,7 @@ export default function Prospeccion() {
       <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
         <div>
           <h1 className="font-display text-[24px] font-extrabold text-primary">Prospección · Área médica</h1>
-          <p className="text-[13px] text-secondary">Médicos investigados y validados. Nadie entra a un embudo hasta que alguien lo pasa a propósito.</p>
+          <p className="text-[13px] text-secondary">Médicos investigados y validados. {ajustes.embudo ? `Entran a ${embudos.find(e => e.id === ajustes.embudo.id)?.name || 'su embudo'} cuando se les manda su invitación.` : 'Nadie entra a un embudo hasta que alguien lo pasa a propósito.'}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button onClick={() => setConfigurando(true)} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn border border-border text-[13px] font-semibold hover:bg-surface-2">
@@ -228,7 +251,7 @@ export default function Prospeccion() {
       {/* Asignar a varios */}
       <div className={clsx('mb-3 flex flex-wrap items-center gap-2 rounded-card border px-3 py-2 text-[13px]', elegidos.length ? 'border-primary bg-surface' : 'border-border bg-surface-2')}>
         <span className="text-secondary">
-          {elegidos.length ? <><b className="text-primary">{elegidos.length.toLocaleString('es-MX')}</b> {elegidos.length === 1 ? 'seleccionado' : 'seleccionados'}</> : 'Selecciona médicos en la lista para reasignarlos'}
+          {elegidos.length ? <><b className="text-primary">{elegidos.length.toLocaleString('es-MX')}</b> {elegidos.length === 1 ? 'seleccionado' : 'seleccionados'}</> : 'Selecciona médicos en la lista para reasignarlos o pasarlos a un embudo'}
         </span>
         <span className="flex-1" />
         <label className="flex items-center gap-2 font-semibold text-primary">
@@ -241,6 +264,16 @@ export default function Prospeccion() {
         </label>
         <button onClick={asignar} disabled={!elegidos.length || !asignarA || asignando} className="px-3.5 py-2 rounded-btn bg-primary text-white text-[13px] font-bold disabled:opacity-40">
           {asignando ? 'Asignando…' : 'Asignar'}
+        </button>
+        <label className="flex items-center gap-2 font-semibold text-primary sm:ml-4">
+          Pasar a embudo
+          <select value={embudoDestino} onChange={e => setEmbudoA(e.target.value)} disabled={!elegidos.length} className="input !w-auto text-[13px] disabled:opacity-50">
+            <option value="">Elige el embudo</option>
+            {embudos.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
+          </select>
+        </label>
+        <button onClick={pasar} disabled={!elegidos.length || !embudoDestino || pasando} className="px-3.5 py-2 rounded-btn bg-accent-blue text-white text-[13px] font-bold disabled:opacity-40">
+          {pasando ? 'Pasando…' : 'Pasar'}
         </button>
       </div>
 
@@ -284,7 +317,7 @@ export default function Prospeccion() {
                 <td className="px-3 py-2.5" onClick={e => e.stopPropagation()}>
                   {/* La invitación no depende de la revisión ni del mínimo de
                       ingreso: hay excepciones, y la decisión es de quien vende. */}
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5 min-w-[190px]">
                     <button onClick={() => setInvitar(p)} className="inline-flex items-center gap-1 rounded-btn border border-border px-2.5 py-1 text-[12px] font-semibold text-secondary hover:text-primary hover:bg-surface-2">
                       {invitaciones[p.id] ? <><Pencil size={13} /> Editar</> : <><Mail size={13} /> Armar</>}
                     </button>
@@ -293,6 +326,7 @@ export default function Prospeccion() {
                         <a href={`/invitacion/${orgId}/${invitaciones[p.id].id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-btn border border-border px-2.5 py-1 text-[12px] font-semibold text-secondary hover:text-primary hover:bg-surface-2">
                           <Eye size={13} /> Ver
                         </a>
+                        <EstadoInvitacion orgId={orgId} uid={user?.uid} inv={invitaciones[p.id]} prospecto={{ ...p, especialidadNombre: nombreEsp(p.especialidad) }} />
                         <Interes inv={invitaciones[p.id]} />
                       </>
                     )}
@@ -316,7 +350,7 @@ export default function Prospeccion() {
         />
       )}
       {importando && <Importar orgId={orgId} uid={user?.uid} members={members} especialidades={especialidades} responsables={responsables} cerrar={() => setImportando(false)} />}
-      {configurando && <Ajustes members={members} especialidades={especialidades} mapa={responsables} umbral={umbral} guardar={ajustes.guardar} cerrar={() => setConfigurando(false)} />}
+      {configurando && <Ajustes embudos={embudos} embudo={ajustes.embudo} members={members} especialidades={especialidades} mapa={responsables} umbral={umbral} guardar={ajustes.guardar} cerrar={() => setConfigurando(false)} />}
       {invitar && <EditorInvitacion orgId={orgId} uid={user?.uid} prospecto={{ ...invitar, especialidadNombre: nombreEsp(invitar.especialidad) }} cerrar={() => setInvitar(null)} />}
     </div>
   )
@@ -380,7 +414,7 @@ function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos
   }
   const [repetidos, setRepetidos] = useState([])
   const [guardando, setGuardando] = useState(false)
-  const [embudo, setEmbudo] = useState('')
+  const [embudo, setEmbudo] = useState(ajustes.embudo?.id || '')
   const [invitando, setInvitando] = useState(false)
   const espera = useRef()
 
@@ -436,8 +470,8 @@ function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos
     if (p.revision !== 'aceptado' && !window.confirm('Este médico no está Aceptado. ¿Pasarlo al embudo de todos modos?')) return
     setGuardando(true)
     try {
-      await pasarAEmbudo(orgId, { ...p, id: prospecto.id }, embudo, uid)
-      toast.success('Ya es lead en el embudo')
+      const r = await pasarAEmbudo(orgId, { ...p, id: prospecto.id, especialidadNombre: especialidades.find(e => e.id === p.especialidad)?.nombre }, embudo, uid)
+      toast.success(`${p.nombre} → ${r.embudo} · ${r.etapa}`)
       cerrar()
     } catch (e) {
       toast.error(e.message)
@@ -752,15 +786,38 @@ function Fuentes({ p, setP }) {
 
 /* ── Responsables por especialidad ─────────────────────────────────────── */
 
-function Ajustes({ members, especialidades, mapa, umbral, guardar, cerrar }) {
+function Ajustes({ embudos, embudo, members, especialidades, mapa, umbral, guardar, cerrar }) {
   const [m, setM] = useState({ ...mapa })
   const [minimo, setMinimo] = useState(String(umbral || ''))
+  const [emb, setEmb] = useState(embudo)
+  const etapas = embudos.find(e => e.id === emb?.id)?.etapas || []
+  const elegirEmbudo = (id) => {
+    const xs = embudos.find(e => e.id === id)?.etapas || []
+    setEmb(id ? { id, enviada: etapaPara(xs, false)?.id || '', respondio: etapaPara(xs, true)?.id || '' } : null)
+  }
   return (
     <Modal titulo="Ajustes de la prospección" cerrar={cerrar} ancho="max-w-lg">
       <div className="p-5 space-y-3">
         <Campo etiqueta="Ingreso mensual mínimo para prospectar (MXN)" ayuda="Es la referencia que marca en verde a quien la pasa. No impide aceptar, pasar a embudo ni armar la invitación.">
           <input className="input" inputMode="numeric" value={minimo} onChange={e => setMinimo(e.target.value.replace(/[^\d]/g, ''))} />
         </Campo>
+        <Campo etiqueta="Embudo de los médicos" ayuda="Con un embudo elegido, el médico entra solo al marcar su invitación como enviada. Cada uno cuenta como lead.">
+          <select className="input" value={emb?.id || ''} onChange={e => elegirEmbudo(e.target.value)}>
+            <option value="">Ninguno: los paso a mano</option>
+            {embudos.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
+          </select>
+        </Campo>
+        {etapas.length > 0 && (
+          <div className="grid grid-cols-2 gap-3">
+            {[['enviada', 'Al enviarle su invitación'], ['respondio', 'Cuando responde']].map(([k, t]) => (
+              <Campo key={k} etiqueta={t}>
+                <select className="input" value={emb[k]} onChange={e => setEmb(x => ({ ...x, [k]: e.target.value }))}>
+                  {etapas.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
+                </select>
+              </Campo>
+            ))}
+          </div>
+        )}
         <p className="pt-2 text-[12px] font-semibold text-secondary">Responsables por especialidad</p>
         <p className="text-[12.5px] text-secondary -mt-2">Cada alta nueva se le asigna sola a la persona de su especialidad. Se puede cambiar en cada ficha.</p>
         {especialidades.filter(e => e.id !== 'otra').map(e => (
@@ -774,7 +831,7 @@ function Ajustes({ members, especialidades, mapa, umbral, guardar, cerrar }) {
       </div>
       <div className="flex justify-end gap-2 px-5 py-3.5 border-t border-border">
         <button onClick={cerrar} className="px-3.5 py-2 rounded-btn border border-border text-[13px] font-semibold">Cancelar</button>
-        <button onClick={async () => { await guardar({ responsables: m, ...(Number(minimo) ? { umbralIngreso: Number(minimo) } : {}) }); toast.success('Ajustes guardados'); cerrar() }} className="px-4 py-2 rounded-btn bg-primary text-white text-[13px] font-bold">Guardar</button>
+        <button onClick={async () => { await guardar({ responsables: m, embudo: emb, ...(Number(minimo) ? { umbralIngreso: Number(minimo) } : {}) }); toast.success('Ajustes guardados'); cerrar() }} className="px-4 py-2 rounded-btn bg-primary text-white text-[13px] font-bold">Guardar</button>
       </div>
     </Modal>
   )

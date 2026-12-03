@@ -10,7 +10,7 @@
  */
 import { useState } from 'react'
 import {
-  SearchCheck, TrendingUp, Rocket, Stethoscope, ReceiptText, UserRound, CalendarCheck, MessageCircle, Play, Globe, ChevronDown,
+  SearchCheck, TrendingUp, Rocket, Stethoscope, ReceiptText, CalendarCheck, MessageCircle, Play, Globe, ChevronDown,
   BotMessageSquare, Headset, UserRoundCheck, Database, LineChart, FileBarChart, Cpu, Compass, GraduationCap, Linkedin, Mail, LayoutGrid,
 } from 'lucide-react'
 import { PILARES, VENTAJAS, afirmaAlgo, enlacesDe } from '@/lib/invitacion'
@@ -196,12 +196,8 @@ export default function InvitacionDoc({ inv, onEvento, rastreo }) {
           {enlaces.agente && <p className="mt-4 text-[13px]">«Agendar mi demo» lo atiende nuestro asistente por WhatsApp y le da la cita en el momento.</p>}
         </div>
 
-        {/* El asesor */}
-        <section className="py-8 break-inside-avoid">
-          <div className="mb-5 flex items-center gap-3">
-            <span className="grid size-11 shrink-0 place-items-center rounded-xl text-white" style={{ background: DEGRADADO }}><UserRound size={22} /></span>
-            <h2 className="text-[22px] sm:text-[25px] font-extrabold tracking-tight" style={TITULAR}>Quién lo atiende</h2>
-          </div>
+        {/* El asesor, sin título: la foto y los datos se explican solos. */}
+        <section className="py-12 break-inside-avoid">
           <div className="flex flex-col sm:flex-row sm:items-center gap-5">
             {a.foto
               ? <img src={a.foto} alt="" className="size-24 shrink-0 rounded-full object-cover" />

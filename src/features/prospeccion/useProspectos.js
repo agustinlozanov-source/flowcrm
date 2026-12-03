@@ -5,7 +5,7 @@ import {
   runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch,
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
-import { cedulaValida, claveNombre, claveTelefono, idPorCedula, limpiarCedula, nombreEspecialidad } from '@/lib/prospeccion'
+import { cedulaValida, claveNombre, claveTelefono, etapaPara, idPorCedula, limpiarCedula, nombreEspecialidad } from '@/lib/prospeccion'
 
 const col = (orgId) => collection(db, 'organizations', orgId, 'prospectos')
 
@@ -27,14 +27,16 @@ export function useProspectos(orgId) {
  *  - responsables: quién lleva cada especialidad (el alta asigna sola);
  *  - especialidades: las que el equipo agregó con el «+»;
  *  - referencias: los números de partida de la calculadora por especialidad,
- *    que con el tiempo se vuelven la base de datos de la industria. */
+ *    que con el tiempo se vuelven la base de datos de la industria;
+ *  - embudo: { id, enviada, respondio }, a dónde entra el médico al mandarle su
+ *    invitación y a qué etapa pasa cuando responde. Sin esto, nada entra solo. */
 export function useAjustesProspeccion(orgId) {
-  const [ajustes, setAjustes] = useState({ responsables: {}, especialidades: [], referencias: {}, umbralIngreso: null })
+  const [ajustes, setAjustes] = useState({ responsables: {}, especialidades: [], referencias: {}, umbralIngreso: null, embudo: null })
   useEffect(() => {
     if (!orgId) return
     return onSnapshot(doc(db, 'organizations', orgId, 'settings', 'prospeccion'), s => {
       const d = s.data() || {}
-      setAjustes({ responsables: d.responsables || {}, especialidades: d.especialidades || [], referencias: d.referencias || {}, umbralIngreso: Number(d.umbralIngreso) || null })
+      setAjustes({ responsables: d.responsables || {}, especialidades: d.especialidades || [], referencias: d.referencias || {}, umbralIngreso: Number(d.umbralIngreso) || null, embudo: d.embudo?.id ? d.embudo : null })
     }, () => {})
   }, [orgId])
   const guardar = (cambio) => setDoc(doc(db, 'organizations', orgId, 'settings', 'prospeccion'), cambio, { merge: true })
@@ -60,12 +62,15 @@ export function useInvitaciones(orgId) {
   return porMedico
 }
 
+const enOrden = (docs) => docs.map(d => ({ id: d.id, name: d.data().name || 'Etapa', order: d.data().order ?? 0 })).sort((a, b) => a.order - b.order)
+const etapasDe = async (orgId, pipelineId) => enOrden((await getDocs(query(collection(db, 'organizations', orgId, 'pipeline_stages'), where('pipelineId', '==', pipelineId)))).docs)
+
 export function useEmbudos(orgId) {
   const [embudos, setEmbudos] = useState([])
   useEffect(() => {
     if (!orgId) return
-    getDocs(collection(db, 'organizations', orgId, 'pipelines'))
-      .then(s => setEmbudos(s.docs.map(d => ({ id: d.id, name: d.data().name || 'Embudo' }))))
+    Promise.all(['pipelines', 'pipeline_stages'].map(c => getDocs(collection(db, 'organizations', orgId, c))))
+      .then(([s, e]) => setEmbudos(s.docs.map(d => ({ id: d.id, name: d.data().name || 'Embudo', etapas: enOrden(e.docs.filter(x => x.data().pipelineId === d.id)) }))))
       .catch(() => {})
   }, [orgId])
   return embudos
@@ -152,16 +157,24 @@ export async function asignarProspectos(orgId, ids, responsable, uid) {
   }
 }
 
-/* Pasar a embudo: aquí, y solo aquí, un prospecto se vuelve lead. Se crea en
- * la primera etapa del embudo elegido, con su responsable y con toda la
- * investigación en una nota, para que quien lo trabaje no tenga que volver a
- * buscar nada. El prospecto se queda en la base, marcado con su lead. */
+/* Pasar a embudo: aquí, y solo aquí, un prospecto se vuelve lead. Entra en la
+ * etapa que le toca (si ya respondió su invitación, en «Contactado»), con su
+ * responsable y con toda la investigación en una nota, para que quien lo
+ * trabaje no tenga que volver a buscar nada. El prospecto se queda en la base,
+ * marcado con su lead. Devuelve { leadId, embudo, etapa }. */
 export async function pasarAEmbudo(orgId, p, pipelineId, uid) {
   if (p.leadId) throw new Error('Este prospecto ya está en un embudo')
-  const etapas = await getDocs(query(collection(db, 'organizations', orgId, 'pipeline_stages'), where('pipelineId', '==', pipelineId)))
-  const primera = etapas.docs.map(d => ({ id: d.id, orden: d.data().order ?? 0 })).sort((a, b) => a.orden - b.orden)[0]
+  const [etapas, embudo, ajustes, invs] = await Promise.all([
+    etapasDe(orgId, pipelineId),
+    getDoc(doc(db, 'organizations', orgId, 'pipelines', pipelineId)),
+    getDoc(doc(db, 'organizations', orgId, 'settings', 'prospeccion')),
+    getDocs(query(collection(db, 'organizations', orgId, 'invitaciones'), where('prospectoId', '==', p.id), limit(20))),
+  ])
+  if (!embudo.exists() || !etapas.length) throw new Error('Ese embudo ya no existe o no tiene etapas')
+  const etapa = etapaPara(etapas, invs.docs.some(d => d.data().respondio), ajustes.data()?.embudo)
   const telefono = p.telefono || p.whatsapp || p.telefonoClinica || ''
-  const lead = await addDoc(collection(db, 'organizations', orgId, 'leads'), {
+  const lead = doc(collection(db, 'organizations', orgId, 'leads'))
+  const datosLead = {
     name: p.nombre,
     lastName: '',
     company: p.atiende || '',
@@ -171,7 +184,7 @@ export async function pasarAEmbudo(orgId, p, pipelineId, uid) {
     address: [p.ciudad, p.estado].filter(Boolean).join(', '),
     value: 0,
     source: 'prospeccion',
-    stageId: primera?.id || null,
+    stageId: etapa.id,
     pipelineId,
     score: 0,
     profileB: false,
@@ -184,9 +197,16 @@ export async function pasarAEmbudo(orgId, p, pipelineId, uid) {
     prospectoId: p.id,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
+  }
+  // Juntos: si dos personas lo pasan a la vez, entra una sola.
+  await runTransaction(db, async (t) => {
+    const ref = doc(col(orgId), p.id)
+    if ((await t.get(ref)).data()?.leadId) throw new Error('Este prospecto ya está en un embudo')
+    t.set(lead, datosLead)
+    t.update(ref, { leadId: lead.id, pipelineId, pasadoEn: serverTimestamp(), pasadoPor: uid || null, actualizadoEn: serverTimestamp() })
   })
   const resumen = [
-    `Viene de Prospección. ${nombreEspecialidad(p.especialidad)} · ${[p.ciudad, p.estado].filter(Boolean).join(', ')}`,
+    `Viene de Prospección. ${p.especialidadNombre || nombreEspecialidad(p.especialidad)} · ${[p.ciudad, p.estado].filter(Boolean).join(', ')}`,
     p.cedula ? `Cédula ${p.cedula}${p.cedulaValidada ? ' (validada en la SEP)' : ' (sin validar)'}` : '',
     p.atiende ? `Atiende en: ${p.atiende}${p.telefonoClinica ? ` · tel. clínica ${p.telefonoClinica}` : ''}` : '',
     p.ingresoMensual ? `Ingreso mensual estimado: $${Number(p.ingresoMensual).toLocaleString('es-MX')}${p.ingresoComo ? ` (${p.ingresoComo})` : ''}` : '',
@@ -196,10 +216,45 @@ export async function pasarAEmbudo(orgId, p, pipelineId, uid) {
   await addDoc(collection(db, 'organizations', orgId, 'leads', lead.id, 'interactions'), {
     type: 'note', content: resumen, createdBy: uid || null, createdAt: serverTimestamp(),
   })
-  await updateDoc(doc(col(orgId), p.id), {
-    leadId: lead.id, pipelineId, pasadoEn: serverTimestamp(), pasadoPor: uid || null, actualizadoEn: serverTimestamp(),
+  return { leadId: lead.id, embudo: embudo.data().name || 'Embudo', etapa: etapa.name }
+}
+
+/** Marca la invitación ('' | 'enviada' | 'respondio') y mueve al médico:
+ *  - si todavía no es lead y hay un embudo configurado, entra ahí;
+ *  - si ya es lead y respondió, avanza a su etapa. Nunca retrocede, y desmarcar
+ *    no lo saca del embudo.
+ *  Devuelve { embudo, etapa } si se movió. */
+export async function marcarInvitacion(orgId, inv, p, estado, uid) {
+  const enviada = !!estado
+  const respondio = estado === 'respondio'
+  await updateDoc(doc(db, 'organizations', orgId, 'invitaciones', inv.id), {
+    enviada, respondio,
+    ...(enviada && !inv.enviada ? { enviadaEn: serverTimestamp() } : {}),
+    ...(respondio && !inv.respondio ? { respondioEn: serverTimestamp() } : {}),
   })
-  return lead.id
+  if (!enviada) return null
+  try {
+    const [ajustes, actual] = await Promise.all([
+      getDoc(doc(db, 'organizations', orgId, 'settings', 'prospeccion')),
+      getDoc(doc(col(orgId), p.id)),
+    ])
+    const cfg = ajustes.data()?.embudo
+    const leadId = actual.data()?.leadId
+    if (!leadId) return cfg?.id ? await pasarAEmbudo(orgId, { ...p, leadId: null }, cfg.id, uid) : null
+    if (!respondio) return null
+    const refLead = doc(db, 'organizations', orgId, 'leads', leadId)
+    const lead = (await getDoc(refLead)).data()
+    if (!lead?.pipelineId || lead.systemStage || lead.discarded) return null
+    const etapas = await etapasDe(orgId, lead.pipelineId)
+    const destino = etapaPara(etapas, true, cfg)
+    const hoy = etapas.find(e => e.id === lead.stageId)
+    if (!destino || (hoy && hoy.order >= destino.order)) return null
+    await updateDoc(refLead, { stageId: destino.id, updatedAt: serverTimestamp() })
+    const embudo = await getDoc(doc(db, 'organizations', orgId, 'pipelines', lead.pipelineId))
+    return { embudo: embudo.data()?.name || 'Embudo', etapa: destino.name }
+  } catch (e) {
+    throw new Error(`La invitación quedó marcada, pero no se movió en el embudo: ${e.message}`)
+  }
 }
 
 export async function leerProspecto(orgId, id) {
