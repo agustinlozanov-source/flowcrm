@@ -143,7 +143,12 @@ export function todasLasEspecialidades(extra = []) {
  *
  * El rate dice si puede pagar. Su agenda dice de qué hablarle: llenarla o
  * crecer. Los puntos son el punto de partida; se ajustan con casos reales. */
-export const CALCULO_VACIO = { precioConsulta: '', horasSemana: '', minutos: 30, cuposLibres: '', ocupacion: '', procedimientos: [], otros: [] }
+export const CALCULO_VACIO = { precioConsulta: '', horasSemana: '', minutos: 30, cuposLibres: '', ocupacion: '', precioCirugia: '', procedimientos: [], otros: [] }
+
+/* De cada 100 consultas, cuántas terminan en cirugía. No hay estadística
+ * nacional: cada número sale de un consultorio real y solo se usa en su
+ * especialidad. Es un aproximado para conocer al médico; no entra en el rate. */
+export const CIRUGIAS_POR_100 = { oftalmologia: 8 }
 
 /* Cuando no se ven sus cupos: qué tan llena está su agenda según cuándo es la
  * próxima cita libre. */
@@ -210,8 +215,9 @@ export function perfilDe(p) {
   if (String(c.ocupacion ?? '') === '') faltan.push('cupos libres')
   let agenda = null
   if (!faltan.length) {
-    const factura = calcularIngreso(c).deConsultas
-    agenda = { ocupacion: num(c.ocupacion), factura, vacio: Math.max(0, cuposSemana(c) * 4.33 * precio - factura) }
+    const { deConsultas: factura, consultasMes } = calcularIngreso(c)
+    const cirugias = Math.round(consultasMes * (CIRUGIAS_POR_100[p.especialidad] || 0) / 100)
+    agenda = { ocupacion: num(c.ocupacion), factura, cirugias, deCirugias: cirugias * num(c.precioCirugia), vacio: Math.max(0, cuposSemana(c) * 4.33 * precio - factura) }
   }
   for (const x of SENALES) if (!Number.isInteger(s[x.id])) faltan.push(x.id === 'google' ? x.nombre : x.nombre.toLowerCase())
   const tramo = (v, desde, hasta) => Math.min(1, Math.max(0, (v - desde) / (hasta - desde)))

@@ -4,7 +4,7 @@
 import { useState } from 'react'
 import clsx from 'clsx'
 import { ExternalLink, Plus, Trash2 } from 'lucide-react'
-import { CALCULO_VACIO, DONDE_BUSCAR, GUIA_OCUPACION, PERFILES, SENALES, buscarEn, calcularIngreso, ocupacionDe, perfilDe } from '@/lib/prospeccion'
+import { CALCULO_VACIO, CIRUGIAS_POR_100, DONDE_BUSCAR, GUIA_OCUPACION, PERFILES, SENALES, buscarEn, calcularIngreso, ocupacionDe, perfilDe } from '@/lib/prospeccion'
 import Campo from './Campo'
 
 const pesos = (n) => '$' + Math.round(n || 0).toLocaleString('es-MX')
@@ -91,6 +91,13 @@ export default function Perfil({ p, cambiar, especialidad, minimo, referencia, g
                 <div className="text-[14px] font-bold text-primary">{v}</div>
               </div>
             ))}
+          </div>
+        )}
+        {r.agenda?.cirugias > 0 && (
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-btn bg-surface-2 px-3 py-2 text-[12.5px] text-secondary">
+            <span><b className="text-primary">Cerca de {r.agenda.cirugias} cirugías al mes</b>{r.agenda.deCirugias > 0 && <> · <b className="text-primary">{pesos(r.agenda.deCirugias)}</b></>}</span>
+            <label className="flex items-center gap-2">a <input className="input !w-[110px] !py-1 !bg-surface" inputMode="numeric" value={c.precioCirugia} onChange={set('precioCirugia')} placeholder="Precio" aria-label="Precio de su cirugía más común" /> cada una</label>
+            <span className="text-[11px] text-tertiary">Aproximado: {CIRUGIAS_POR_100[p.especialidad]} de cada 100 consultas en su especialidad. No cuenta para el rate.</span>
           </div>
         )}
       </div>
