@@ -49,6 +49,9 @@ const GATES = {
   // Extra que se cobra aparte: el análisis profundo del periodo y la lectura
   // de todas las conversaciones.
   scorecard:      { addon: 'scorecard' },
+  // Extra por ahora: la base de prospección vive aparte de los leads hasta
+  // que la v2 traiga los contactos sin embudo.
+  prospeccion:    { addon: 'prospeccion' },
   ajustes:        {},
 }
 

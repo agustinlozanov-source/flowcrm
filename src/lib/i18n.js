@@ -34,6 +34,7 @@ export const translations = {
     'nav.pipa': 'PIPA',
     'nav.trafficker': 'Trafficker',
     'nav.scorecard': 'Scorecard',
+    'nav.prospeccion': 'Prospección',
     'nav.landing': 'Páginas',
     'nav.settings': 'Configuración',
 
@@ -77,6 +78,7 @@ export const translations = {
     'nav.pipa': 'PIPA',
     'nav.trafficker': 'Trafficker',
     'nav.scorecard': 'Scorecard',
+    'nav.prospeccion': 'Prospecting',
     'nav.landing': 'Pages',
     'nav.settings': 'Settings',
 

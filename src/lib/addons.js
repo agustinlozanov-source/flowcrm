@@ -20,6 +20,11 @@ export const ADDONS = [
     descripcion: 'Análisis profundo de un periodo: la cadena de conversión por embudo, quién está atorado y en qué etapa, a quién rescatar primero, y lo que dijeron los clientes en todas sus conversaciones. Termina en un plan semanal y en lecciones para el agente.',
   },
   {
+    id: 'prospeccion',
+    nombre: 'Prospección · Área médica',
+    descripcion: 'Base de médicos investigados y validados, separada de los leads: cédula como llave para no repetir, responsable por especialidad, Aceptado/Pendiente/Descartado con motivo, importación masiva y «Pasar a embudo» cuando alguien decide trabajarlo.',
+  },
+  {
     id: 'trafficker',
     nombre: 'Trafficker · Publicar y medir',
     descripcion: 'Publica a Facebook e Instagram desde el CRM, con la liga armada y un código adentro. Cada post dice cuántos leads trajo, porque esos leads entran al CRM con el post anotado.',

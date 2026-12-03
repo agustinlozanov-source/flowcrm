@@ -28,6 +28,7 @@ import Goals from '@/pages/Goals'
 import Pipa from '@/pages/Pipa'
 import Trafficker from '@/pages/Trafficker'
 import Scorecard from '@/pages/Scorecard'
+import Prospeccion from '@/pages/Prospeccion'
 import LandingPages from '@/pages/LandingPages'
 import Inbox from '@/pages/Inbox'
 import ClientPortal from '@/pages/ClientPortal'
@@ -112,6 +113,7 @@ export default function App() {
           <Route path="pipa" element={<Pipa />} />
           <Route path="trafficker" element={<Trafficker />} />
           <Route path="scorecard" element={<Scorecard />} />
+          <Route path="prospeccion" element={<Prospeccion />} />
           <Route path="landing" element={<LandingPages />} />
           <Route path="inbox" element={<Inbox />} />
           <Route path="team" element={<Team />} />

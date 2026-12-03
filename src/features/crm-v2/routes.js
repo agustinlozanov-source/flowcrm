@@ -19,6 +19,7 @@ export const ROUTES = {
   pipa: '/pipa',
   trafficker: '/trafficker',
   scorecard: '/scorecard',
+  prospeccion: '/prospeccion',
   ajustes: '/settings',
 }
 

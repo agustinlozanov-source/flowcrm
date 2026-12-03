@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import {
   BarChart3, MessageSquare, CalendarDays, Users, Package, Sparkles,
   UserCog, Upload, PieChart, Clapperboard, Globe, Target, Megaphone,
-  Settings, PanelLeftClose, PanelLeft, ListChecks, Lightbulb, Send, Gauge,
+  Settings, PanelLeftClose, PanelLeft, ListChecks, Lightbulb, Send, Gauge, Stethoscope,
 } from 'lucide-react'
 import OwnerAvatar from './OwnerAvatar'
 
@@ -20,6 +20,7 @@ export const NAV_GROUPS = [
       { id: 'actividad', label: 'Actividad', labelKey: 'nav.activity', Icon: ListChecks },
       { id: 'reuniones', label: 'Reuniones', labelKey: 'nav.meetings', Icon: CalendarDays },
       { id: 'contactos', label: 'Contactos', labelKey: 'nav.contacts', Icon: Users },
+      { id: 'prospeccion', label: 'Prospección', labelKey: 'nav.prospeccion', Icon: Stethoscope },
       { id: 'catalogo', label: 'Catálogo', labelKey: 'nav.catalog', Icon: Package },
       { id: 'agente', label: 'Agente IA', labelKey: 'nav.agent', Icon: Sparkles },
       { id: 'equipo', label: 'Equipo', labelKey: 'nav.team', Icon: UserCog },
