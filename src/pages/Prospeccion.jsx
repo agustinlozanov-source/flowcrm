@@ -9,19 +9,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import toast from 'react-hot-toast'
-import { Plus, Upload, Search, Users, CheckCircle2, Clock, XCircle, ArrowRightCircle, X, Download, ExternalLink, AlertTriangle, Mail, Eye, Pencil, Copy, Calculator, Trash2 } from 'lucide-react'
+import { Plus, Upload, Search, Users, CheckCircle2, Clock, XCircle, ArrowRightCircle, X, Download, ExternalLink, AlertTriangle, Mail, Eye, Pencil, Copy, Trash2 } from 'lucide-react'
 import EditorInvitacion from '@/features/prospeccion/EditorInvitacion'
 import EstadoInvitacion from '@/features/prospeccion/EstadoInvitacion'
 import Interes from '@/features/prospeccion/Interes'
+import Campo from '@/features/prospeccion/Campo'
+import Perfil from '@/features/prospeccion/Perfil'
 import { interesDe } from '@/lib/interes'
 import { alTocarFondo } from '@/lib/alTocarFondo'
 import { useAuthStore } from '@/store/authStore'
 import { useTeam } from '@/hooks/useTeam'
 import { partirCSV, armarCSV, descargarTexto, normalizar } from '@/lib/csv'
 import {
-  REVISION, ESTADOS_MX, PROSPECTO_VACIO, UMBRAL_INGRESO, COLUMNAS_PROSPECTOS, CALCULO_VACIO,
+  REVISION, ESTADOS_MX, PERFILES, PROSPECTO_VACIO, RATE_MINIMO, COLUMNAS_PROSPECTOS,
   nombreRevision, pideMotivo, faltantes, cedulaValida, filaAProspecto, prospectoAFila,
-  todasLasEspecialidades, slugEspecialidad, etapaPara, calcularIngreso, GUIA_OCUPACION, DONDE_BUSCAR,
+  todasLasEspecialidades, slugEspecialidad, etapaPara, perfilDe,
 } from '@/lib/prospeccion'
 import {
   useProspectos, useAjustesProspeccion, useEmbudos, useInvitaciones, buscarRepetidos, crearProspecto,
@@ -49,9 +51,7 @@ export default function Prospeccion() {
   const { lista, error } = useProspectos(orgId)
   const ajustes = useAjustesProspeccion(orgId)
   const responsables = ajustes.responsables
-  // El mínimo de ingreso se configura en «Ajustes»; sin configurar, el del
-  // objetivo del equipo.
-  const umbral = ajustes.umbralIngreso || UMBRAL_INGRESO
+  const minimo = ajustes.rateMinimo || RATE_MINIMO
   const especialidades = todasLasEspecialidades(ajustes.especialidades)
   const nombreEsp = (id) => especialidades.find(e => e.id === id)?.nombre || '—'
   /* Las ciudades que el equipo ya escribió, por estado: aparecen como
@@ -69,6 +69,7 @@ export default function Prospeccion() {
   const [fRev, setFRev] = useState('')
   const [fResp, setFResp] = useState('')
   const [fEstado, setFEstado] = useState('')
+  const [fPerfil, setFPerfil] = useState('')
   const [orden, setOrden] = useState('recientes')
   const [abierto, setAbierto] = useState(null) // prospecto | 'nuevo'
   const [importando, setImportando] = useState(false)
@@ -92,11 +93,12 @@ export default function Prospeccion() {
       (!fRev || p.revision === fRev) &&
       (!fResp || (fResp === SIN_RESP ? !p.responsable : fResp === YA_NO_ESTA ? p.responsable && !activos.some(m => m.id === p.responsable) : p.responsable === fResp)) &&
       (!fEstado || p.estado === fEstado) &&
+      (!fPerfil || perfilDe(p).tipo === fPerfil) &&
       (!q || normalizar([p.nombre, p.cedula, p.ciudad, p.atiende].join(' ')).includes(q)))
-    if (orden !== 'interes') return filtrados
-    const puntos = (p) => interesDe(invitaciones[p.id])?.puntos ?? -1
+    if (orden === 'recientes') return filtrados
+    const puntos = (p) => (orden === 'rate' ? perfilDe(p).rate : interesDe(invitaciones[p.id])?.puntos) ?? -1
     return filtrados.sort((a, b) => puntos(b) - puntos(a))
-  }, [lista, buscar, fEsp, fRev, fResp, fEstado, orden, invitaciones, activos])
+  }, [lista, buscar, fEsp, fRev, fResp, fEstado, fPerfil, orden, invitaciones, activos])
 
   /* Solo cuentan los que se ven: cambiar un filtro no deja médicos marcados a
    * escondidas que después se reasignen sin querer. */
@@ -138,8 +140,8 @@ export default function Prospeccion() {
   const exportar = () => {
     const filas = elegidos.length ? elegidos : visibles
     descargarTexto(`medicos-${new Date().toLocaleDateString('sv-SE')}.csv`, armarCSV(
-      [...COLUMNAS_PROSPECTOS.map(c => c[1]), 'Nombre del responsable', 'Interés (0 a 100)'],
-      filas.map(p => [...prospectoAFila(p, { miembros: members, especialidades }), p.responsable ? nombreDe(p.responsable) : '', interesDe(invitaciones[p.id])?.puntos ?? '']),
+      [...COLUMNAS_PROSPECTOS.map(c => c[1]), 'Nombre del responsable', 'Rate', 'Perfil', 'Interés (0 a 100)'],
+      filas.map(p => [...prospectoAFila(p, { miembros: members, especialidades }), p.responsable ? nombreDe(p.responsable) : '', perfilDe(p).rate ?? '', PERFILES[perfilDe(p).tipo]?.nombre || '', interesDe(invitaciones[p.id])?.puntos ?? '']),
     ))
   }
 
@@ -240,8 +242,13 @@ export default function Prospeccion() {
           <option value={YA_NO_ESTA}>De quien ya no está</option>
           {members.map(m => <option key={m.id} value={m.id}>{m.name || m.email}</option>)}
         </select>
+        <select value={fPerfil} onChange={e => setFPerfil(e.target.value)} className="input !w-auto text-[13px]" aria-label="Perfil">
+          <option value="">Todos los perfiles</option>
+          {Object.entries(PERFILES).map(([id, x]) => <option key={id} value={id}>{x.nombre}</option>)}
+        </select>
         <select value={orden} onChange={e => setOrden(e.target.value)} className="input !w-auto text-[13px]" aria-label="Orden">
           <option value="recientes">Recientes primero</option>
+          <option value="rate">Mejor rate primero</option>
           <option value="interes">Más interesados primero</option>
         </select>
       </div>
@@ -288,7 +295,7 @@ export default function Prospeccion() {
                 <input type="checkbox" className="size-4 align-middle" aria-label="Seleccionar todos los de la lista" checked={todos}
                   onChange={() => setMarcados(todos ? new Set() : new Set(visibles.map(p => p.id)))} />
               </th>
-              {['Médico', 'Especialidad y ciudad', 'Revisión y cédula', 'Ingreso', 'Responsable', 'Invitación'].map(h => <th key={h} className="px-4 py-3 font-semibold whitespace-nowrap">{h}</th>)}
+              {['Médico', 'Especialidad y ciudad', 'Revisión y cédula', 'Rate y perfil', 'Responsable', 'Invitación'].map(h => <th key={h} className="px-4 py-3 font-semibold whitespace-nowrap">{h}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -318,11 +325,10 @@ export default function Prospeccion() {
                     {p.cedula || 'Sin cédula'}{p.cedula && (p.cedulaValidada ? <CheckCircle2 size={13} className="inline ml-1 text-green-600" aria-label="Validada en la SEP" /> : <Clock size={13} className="inline ml-1 text-amber-600" aria-label="Sin validar" />)}
                   </div>
                 </td>
-                <td className={clsx('px-4 py-3.5 whitespace-nowrap', Number(p.ingresoMensual) >= umbral ? 'text-green-700 font-semibold' : 'text-secondary')}>{pesos(p.ingresoMensual)}</td>
+                <td className="px-4 py-3.5 whitespace-nowrap"><Rate p={p} minimo={minimo} /></td>
                 <td className="px-4 py-3.5 text-secondary"><div className="truncate max-w-[130px]" title={nombreDe(p.responsable)}>{nombreDe(p.responsable)}</div></td>
                 <td className="px-4 py-3.5 cursor-default" onClick={e => e.stopPropagation()}>
-                  {/* La invitación no depende de la revisión ni del mínimo de
-                      ingreso: hay excepciones, y la decisión es de quien vende. */}
+                  {/* La invitación no depende de la revisión ni del rate: hay excepciones, y la decisión es de quien vende. */}
                   <div className="flex items-center gap-1.5">
                     <button onClick={() => setInvitar(p)} className="inline-flex items-center gap-1 rounded-btn border border-border px-2.5 py-1 text-[12px] font-semibold text-secondary hover:text-primary hover:bg-surface-2">
                       {invitaciones[p.id] ? <><Pencil size={13} /> Editar</> : <><Mail size={13} /> Armar</>}
@@ -351,16 +357,26 @@ export default function Prospeccion() {
         <Ficha
           key={abierto === 'nuevo' ? 'nuevo' : abierto.id}
           orgId={orgId} uid={user?.uid} members={members} ajustes={ajustes} especialidades={especialidades} ciudades={ciudades} embudos={embudos}
-          umbral={umbral}
+          minimo={minimo}
           prospecto={abierto === 'nuevo' ? null : abierto}
           reabrir={setAbierto}
           cerrar={() => setAbierto(null)}
         />
       )}
       {importando && <Importar orgId={orgId} uid={user?.uid} members={members} especialidades={especialidades} responsables={responsables} cerrar={() => setImportando(false)} />}
-      {configurando && <Ajustes embudos={embudos} embudo={ajustes.embudo} members={members} especialidades={especialidades} mapa={responsables} umbral={umbral} guardar={ajustes.guardar} cerrar={() => setConfigurando(false)} />}
+      {configurando && <Ajustes embudos={embudos} embudo={ajustes.embudo} members={members} especialidades={especialidades} mapa={responsables} minimo={minimo} guardar={ajustes.guardar} cerrar={() => setConfigurando(false)} />}
       {invitar && <EditorInvitacion orgId={orgId} uid={user?.uid} prospecto={{ ...invitar, especialidadNombre: nombreEsp(invitar.especialidad) }} cerrar={() => setInvitar(null)} />}
     </div>
+  )
+}
+
+function Rate({ p, minimo }) {
+  const r = perfilDe(p)
+  return (
+    <>
+      <div className={clsx('text-[15px] font-bold', r.rate === null ? 'text-tertiary' : r.rate >= minimo ? 'text-green-700' : 'text-secondary')}>{r.rate ?? '—'}</div>
+      <div className="mt-0.5 text-[12px] text-tertiary">{PERFILES[r.tipo]?.nombre || (Number(p.ingresoMensual) ? `${pesos(p.ingresoMensual)} al mes` : 'Sin perfil')}</div>
+    </>
   )
 }
 
@@ -380,17 +396,7 @@ function Modal({ titulo, cerrar, children, ancho = 'max-w-3xl' }) {
   )
 }
 
-function Campo({ etiqueta, ayuda, children, ancho }) {
-  return (
-    <label className={clsx('block', ancho)}>
-      <span className="block text-[11.5px] font-semibold text-secondary mb-1">{etiqueta}</span>
-      {children}
-      {ayuda && <span className="block text-[11px] text-tertiary mt-1">{ayuda}</span>}
-    </label>
-  )
-}
-
-function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos, umbral, prospecto, reabrir, cerrar }) {
+function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos, minimo, prospecto, reabrir, cerrar }) {
   const responsables = ajustes.responsables
   const nuevo = !prospecto
   const [p, setP] = useState(() => prospecto
@@ -401,7 +407,6 @@ function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos
           : String(prospecto.fuentes || '').split(/\s+/).filter(u => /^https?:\/\//i.test(u)).map(url => ({ etiqueta: '', url })),
       }
     : { ...PROSPECTO_VACIO, responsable: responsables[PROSPECTO_VACIO.especialidad] || uid || '' })
-  const [calculando, setCalculando] = useState(false)
   // El catálogo de municipios pesa 45 KB: se carga al abrir la ficha.
   const [municipios, setMunicipios] = useState({})
   useEffect(() => { import('@/lib/municipiosMX').then(m => setMunicipios(m.default)).catch(() => {}) }, [])
@@ -552,28 +557,11 @@ function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos
           <Campo etiqueta="LinkedIn" ancho="md:col-span-2"><Entrada valor={p.linkedin} cambiar={set('linkedin')} /></Campo>
         </section>
 
-        <section className="space-y-3">
-          <div className="grid gap-3 md:grid-cols-2">
-            <Campo etiqueta="Ingreso mensual estimado (MXN)" ayuda={`El mínimo del equipo: ${pesos(umbral)} al mes. No bloquea nada: es una referencia.`}>
-              <div className="flex gap-1.5">
-                <div className="flex-1"><Entrada valor={p.ingresoMensual} cambiar={v => set('ingresoMensual')(String(v?.target ? v.target.value : v).replace(/[^\d]/g, ''))} numerico /></div>
-                <button type="button" onClick={() => setCalculando(c => !c)}
-                  className={clsx('shrink-0 inline-flex items-center gap-1.5 px-3 rounded-btn border text-[12.5px] font-semibold', calculando ? 'border-primary bg-primary text-white' : 'border-border text-secondary hover:text-primary')}>
-                  <Calculator size={14} /> Calcular
-                </button>
-              </div>
-            </Campo>
-            <Campo etiqueta="Cómo se estimó" ayuda="Lo escribe la calculadora; se puede ajustar."><Entrada valor={p.ingresoComo} cambiar={set('ingresoComo')} /></Campo>
-          </div>
-          {calculando && (
-            <Calculadora
-              inicial={p.calculo} especialidad={p.especialidad} nombreEsp={nombreEsp} umbral={umbral}
-              referencia={ajustes.referencias?.[p.especialidad]}
-              guardarReferencia={(r) => ajustes.guardar({ referencias: { ...(ajustes.referencias || {}), [p.especialidad]: r } }).then(() => toast.success(`Referencias de ${nombreEsp(p.especialidad)} guardadas para el equipo`))}
-              usar={(calculo, r) => { setP(x => ({ ...x, calculo, ingresoMensual: String(r.total), ingresoComo: r.texto })); setCalculando(false) }}
-            />
-          )}
-        </section>
+        <Perfil
+          p={p} cambiar={(cambio) => setP(x => ({ ...x, ...cambio }))} especialidad={nombreEsp(p.especialidad)} minimo={minimo}
+          referencia={ajustes.referencias?.[p.especialidad]}
+          guardarReferencia={(r) => ajustes.guardar({ referencias: { ...(ajustes.referencias || {}), [p.especialidad]: r } }).then(() => toast.success(`Referencias de ${nombreEsp(p.especialidad)} guardadas para el equipo`))}
+        />
 
         <Fuentes p={p} setP={setP} />
 
@@ -598,7 +586,7 @@ function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos
           </Campo>
           {pideMotivo(p.revision) && (
             <Campo etiqueta={p.revision === 'pendiente' ? 'Qué falta (motivo)' : 'Por qué se descarta (motivo)'} ancho="md:col-span-2">
-              <input className="input" value={p.motivo} onChange={set('motivo')} placeholder={p.revision === 'pendiente' ? 'Ej. No encontré su teléfono directo' : 'Ej. Ingreso estimado debajo de $3M'} />
+              <input className="input" value={p.motivo} onChange={set('motivo')} placeholder={p.revision === 'pendiente' ? 'Ej. No encontré su teléfono directo' : 'Ej. Su rate es bajo y solo da consulta'} />
             </Campo>
           )}
           <Campo etiqueta="Notas" ancho="md:col-span-2"><textarea className="input min-h-[64px]" value={p.notas} onChange={set('notas')} /></Campo>
@@ -673,97 +661,6 @@ function Entrada({ valor, cambiar, placeholder, tipo = 'text', numerico = false,
   )
 }
 
-const pista = (k) => <span className="block text-[11px] text-tertiary mt-1">{DONDE_BUSCAR[k]}</span>
-
-function Filas({ titulo, ayuda, filas, cambiar, conDonde }) {
-  const set = (i, k, v) => cambiar(filas.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
-  return (
-    <div>
-      <p className="text-[12px] font-semibold text-secondary">{titulo}</p>
-      {pista(ayuda)}
-      <div className="mt-2 space-y-1.5">
-        {filas.map((x, i) => (
-          <div key={i} className="grid gap-1.5 grid-cols-[minmax(0,1fr)_110px_80px_auto] items-center">
-            <input className="input" placeholder={conDonde ? 'Cirugía o procedimiento' : 'Concepto'} value={x.nombre || ''} onChange={e => set(i, 'nombre', e.target.value)} />
-            <input className="input" inputMode="numeric" placeholder="Precio" value={x.precio || ''} onChange={e => set(i, 'precio', e.target.value.replace(/[^\d]/g, ''))} />
-            <input className="input" inputMode="numeric" placeholder="Al mes" value={x.alMes || ''} onChange={e => set(i, 'alMes', e.target.value.replace(/[^\d.]/g, ''))} />
-            <button type="button" onClick={() => cambiar(filas.filter((_, j) => j !== i))} aria-label="Quitar" className="p-1.5 text-tertiary hover:text-red-600"><Trash2 size={14} /></button>
-            {conDonde && <input className="input col-span-3" placeholder="Dónde lo hace (clínica, hospital…)" value={x.donde || ''} onChange={e => set(i, 'donde', e.target.value)} />}
-          </div>
-        ))}
-        <button type="button" onClick={() => cambiar([...filas, { nombre: '', precio: '', alMes: '', donde: '' }])} className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-accent-blue">
-          <Plus size={13} /> Agregar
-        </button>
-      </div>
-    </div>
-  )
-}
-
-/* La calculadora del ingreso del médico. Cada dato dice dónde buscarlo: la
- * idea es que el equipo aprenda a estimar con precisión, no que adivine. Las
- * referencias por especialidad se cargan con un botón y se guardan con otro:
- * así la base de la industria se arma sola, ficha por ficha. */
-function Calculadora({ inicial, especialidad, nombreEsp, umbral, referencia, guardarReferencia, usar }) {
-  const [c, setC] = useState(() => ({ ...CALCULO_VACIO, ...(inicial || {}) }))
-  const r = calcularIngreso(c)
-  const set = (k) => (e) => setC(x => ({ ...x, [k]: e.target.value.replace(/[^\d.]/g, '') }))
-  const pesos = (n) => '$' + Math.round(n || 0).toLocaleString('es-MX')
-  return (
-    <div className="rounded-card border border-border bg-surface-2 p-4 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-display text-[14px] font-extrabold text-primary">El ingreso del médico, paso a paso</p>
-        <div className="flex gap-3 text-[12px] font-semibold">
-          {referencia && <button type="button" onClick={() => setC(x => ({ ...x, ...referencia }))} className="text-accent-blue">Usar referencias de {nombreEsp(especialidad)}</button>}
-          <button type="button" onClick={() => guardarReferencia({ precioConsulta: c.precioConsulta, minutos: c.minutos, procedimientos: c.procedimientos.map(({ nombre, precio }) => ({ nombre, precio, alMes: '', donde: '' })) })} className="text-secondary hover:text-primary">
-            Guardar como referencia
-          </button>
-        </div>
-      </div>
-
-      <div>
-        <p className="text-[12px] font-semibold text-secondary mb-2">1. Sus consultas</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Campo etiqueta="Precio de consulta">
-            <input className="input" inputMode="numeric" value={c.precioConsulta} onChange={set('precioConsulta')} />{pista('precioConsulta')}
-          </Campo>
-          <Campo etiqueta="Horas de consulta a la semana">
-            <input className="input" inputMode="numeric" value={c.horasSemana} onChange={set('horasSemana')} />{pista('horasSemana')}
-          </Campo>
-          <Campo etiqueta="Minutos por consulta">
-            <input className="input" inputMode="numeric" value={c.minutos} onChange={set('minutos')} />{pista('minutos')}
-          </Campo>
-          <Campo etiqueta="Ocupación de su agenda (%)">
-            <input className="input" inputMode="numeric" value={c.ocupacion} onChange={set('ocupacion')} />{pista('ocupacion')}
-            <span className="mt-1.5 flex flex-wrap gap-1">
-              {GUIA_OCUPACION.map(g => (
-                <button key={g.cuando} type="button" onClick={() => setC(x => ({ ...x, ocupacion: g.ocupacion }))}
-                  className={clsx('rounded-full border px-2 py-0.5 text-[11px]', Number(c.ocupacion) === g.ocupacion ? 'border-primary bg-primary text-white' : 'border-border text-secondary')}>
-                  Próxima cita: {g.cuando.toLowerCase()} → {g.ocupacion}%
-                </button>
-              ))}
-            </span>
-          </Campo>
-        </div>
-        {r.consultasMes > 0 && <p className="mt-2 text-[12px] text-secondary">≈ {r.consultasMes.toLocaleString('es-MX')} consultas al mes · {pesos(r.deConsultas)}</p>}
-      </div>
-
-      <Filas titulo="2. Sus cirugías y procedimientos, también los que opera fuera" ayuda="procedimientos" filas={c.procedimientos} cambiar={v => setC(x => ({ ...x, procedimientos: v }))} conDonde />
-      <Filas titulo="3. Otros ingresos" ayuda="otros" filas={c.otros} cambiar={v => setC(x => ({ ...x, otros: v }))} />
-
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-        <div>
-          <p className="text-[11.5px] text-secondary">Ingreso mensual estimado</p>
-          <p className={clsx('font-display text-[24px] font-extrabold leading-tight', r.total >= umbral ? 'text-green-700' : 'text-primary')}>{pesos(r.total)}</p>
-          <p className="text-[11px] text-tertiary">{r.total >= umbral ? 'Pasa el mínimo del equipo.' : `Debajo del mínimo de ${pesos(umbral)}. Se puede trabajar igual si hay razón.`}</p>
-        </div>
-        <button type="button" disabled={!r.total} onClick={() => usar(c, r)} className="px-4 py-2 rounded-btn bg-primary text-white text-[13px] font-bold disabled:opacity-40">
-          Usar este cálculo
-        </button>
-      </div>
-    </div>
-  )
-}
-
 /** Las fuentes, cada una en su lugar, para saber qué respalda qué. */
 function Fuentes({ p, setP }) {
   const set = (k) => (e) => setP(x => ({ ...x, [k]: e?.target ? e.target.value : e }))
@@ -794,9 +691,9 @@ function Fuentes({ p, setP }) {
 
 /* ── Responsables por especialidad ─────────────────────────────────────── */
 
-function Ajustes({ embudos, embudo, members, especialidades, mapa, umbral, guardar, cerrar }) {
+function Ajustes({ embudos, embudo, members, especialidades, mapa, minimo, guardar, cerrar }) {
   const [m, setM] = useState({ ...mapa })
-  const [minimo, setMinimo] = useState(String(umbral || ''))
+  const [rate, setRate] = useState(String(minimo))
   const [emb, setEmb] = useState(embudo)
   const etapas = embudos.find(e => e.id === emb?.id)?.etapas || []
   const elegirEmbudo = (id) => {
@@ -806,8 +703,8 @@ function Ajustes({ embudos, embudo, members, especialidades, mapa, umbral, guard
   return (
     <Modal titulo="Ajustes de la prospección" cerrar={cerrar} ancho="max-w-lg">
       <div className="p-5 space-y-3">
-        <Campo etiqueta="Ingreso mensual mínimo para prospectar (MXN)" ayuda="Es la referencia que marca en verde a quien la pasa. No impide aceptar, pasar a embudo ni armar la invitación.">
-          <input className="input" inputMode="numeric" value={minimo} onChange={e => setMinimo(e.target.value.replace(/[^\d]/g, ''))} />
+        <Campo etiqueta="Rate mínimo para ser candidato (de 100)" ayuda="Marca en verde a quien lo pasa. No impide aceptar, pasar a embudo ni armar la invitación.">
+          <input className="input" inputMode="numeric" value={rate} onChange={e => setRate(e.target.value.replace(/[^\d]/g, ''))} />
         </Campo>
         <Campo etiqueta="Embudo de los médicos" ayuda="Con un embudo elegido, el médico entra solo al marcar su invitación como enviada. Cada uno cuenta como lead.">
           <select className="input" value={emb?.id || ''} onChange={e => elegirEmbudo(e.target.value)}>
@@ -839,7 +736,7 @@ function Ajustes({ embudos, embudo, members, especialidades, mapa, umbral, guard
       </div>
       <div className="flex justify-end gap-2 px-5 py-3.5 border-t border-border">
         <button onClick={cerrar} className="px-3.5 py-2 rounded-btn border border-border text-[13px] font-semibold">Cancelar</button>
-        <button onClick={async () => { await guardar({ responsables: m, embudo: emb, ...(Number(minimo) ? { umbralIngreso: Number(minimo) } : {}) }); toast.success('Ajustes guardados'); cerrar() }} className="px-4 py-2 rounded-btn bg-primary text-white text-[13px] font-bold">Guardar</button>
+        <button onClick={async () => { await guardar({ responsables: m, embudo: emb, ...(Number(rate) ? { rateMinimo: Math.min(100, Number(rate)) } : {}) }); toast.success('Ajustes guardados'); cerrar() }} className="px-4 py-2 rounded-btn bg-primary text-white text-[13px] font-bold">Guardar</button>
       </div>
     </Modal>
   )
@@ -854,7 +751,8 @@ function Importar({ orgId, uid, members, especialidades, responsables, cerrar })
   const plantilla = () => descargarTexto('prospectos-plantilla.csv', armarCSV(COLUMNAS_PROSPECTOS.map(c => c[0]), [[
     'Dra. Ana López Ruiz', 'Oftalmología', 'Nuevo León', 'Monterrey', '12345678', 'sí', 'Hospital Ejemplo',
     '', '81 0000 0000', '', '81 1111 1111', 'https://ejemplo.com', '', '', '', 'https://www.doctoralia.com.mx/…',
-    '3500000', '4 médicos × 18 consultas × $1,500 × 22 días', 'https://…', '', '', 'aceptado', '', '', 'Dra.', '',
+    '', '', 'https://…', '', '', 'aceptado', '', '', 'Dra.', '',
+    '1200', '40', '30', '28', '', 'alto', 'medio', 'alto', 'medio',
   ]]))
 
   const leer = async (archivo) => {

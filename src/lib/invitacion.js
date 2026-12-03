@@ -12,7 +12,7 @@
  * El precio es opcional siempre: la invitación sirve de apertura y, cuando el
  * médico ya pidió algo concreto, también de cotización.
  */
-import { nombreEspecialidad } from './prospeccion.js'
+import { nombreEspecialidad, perfilDe } from './prospeccion.js'
 
 /* Lo que se puede encontrar al investigar un consultorio. Cada hallazgo
  * habilita un gancho. */
@@ -66,6 +66,12 @@ export const GANCHOS = [
     corto: 'atiende pacientes que viajan para verlo, y ellos deciden por mensaje y a cualquier hora',
   },
   {
+    id: 'llenar_agenda',
+    titulo: 'Hoy alguien busca en {ciudad} a un especialista como usted',
+    texto: 'Compara opciones, escribe a varios consultorios y agenda donde le contestan primero. Con respuesta y seguimiento a cada persona, los espacios libres de una agenda se pueden llenar.',
+    corto: 'cada día hay pacientes en {ciudad} que escriben a varios consultorios y agendan donde les contestan primero',
+  },
+  {
     id: 'alto_volumen',
     titulo: 'Con la agenda llena también se pierden pacientes',
     texto: 'Pasa en pasos que casi nunca se miden: el mensaje sin respuesta, la cita que no se confirma, el paciente que no regresa. ¿Sabe cuántos fueron el mes pasado?',
@@ -98,8 +104,8 @@ export function gancho(id, p) {
  *
  * Si hay estadística suficiente (diez enviadas o más con ese gancho en esa
  * especialidad), gana el que más respuestas tiene. Si no, se elige por lo que
- * se encontró al investigarlo; y si no se marcó nada, uno que no afirme nada
- * de su consultorio. */
+ * se encontró al investigarlo; si no se marcó nada, por su perfil (llenar agenda
+ * o crecer), con uno que no afirme nada de su consultorio. */
 export function sugerirGancho(p, hallazgos = [], stats = []) {
   const deEsta = stats.filter(s => s.especialidad === p?.especialidad && s.enviadas >= 10 && (!afirmaAlgo(s.gancho) || hallazgos.includes(s.gancho)))
   if (deEsta.length) {
@@ -109,6 +115,9 @@ export function sugerirGancho(p, hallazgos = [], stats = []) {
   const orden = ['respuesta_lenta', 'sin_agenda', 'sin_seguimiento', 'pacientes_fuera', 'resenas', 'redes_quietas']
   const encontrado = orden.find(h => hallazgos.includes(h))
   if (encontrado) return { id: encontrado, por: 'sale de lo que se encontró al investigarlo' }
+  const { tipo } = perfilDe(p)
+  if (tipo === 'agenda') return { id: 'llenar_agenda', por: 'su perfil es «Llenar agenda»: tiene espacios libres' }
+  if (tipo === 'crecer') return { id: 'alto_volumen', por: 'su perfil es «Crecer»: su agenda está casi llena' }
   if (['oftalmologia', 'estetica', 'ginecologia'].includes(p?.especialidad)) return { id: 'sin_seguimiento', por: 'su especialidad vive de valoraciones que se vuelven tratamiento' }
   return { id: 'predictibilidad', por: 'todavía no marcas nada en lo que encontraste, y este no afirma nada de su consultorio' }
 }

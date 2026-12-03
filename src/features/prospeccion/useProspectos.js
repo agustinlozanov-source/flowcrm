@@ -5,7 +5,7 @@ import {
   runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch,
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
-import { cedulaValida, claveNombre, claveTelefono, etapaPara, idPorCedula, limpiarCedula, nombreEspecialidad } from '@/lib/prospeccion'
+import { PERFILES, cedulaValida, claveNombre, claveTelefono, etapaPara, idPorCedula, limpiarCedula, nombreEspecialidad, perfilDe } from '@/lib/prospeccion'
 
 const col = (orgId) => collection(db, 'organizations', orgId, 'prospectos')
 
@@ -31,12 +31,12 @@ export function useProspectos(orgId) {
  *  - embudo: { id, enviada, respondio }, a dónde entra el médico al mandarle su
  *    invitación y a qué etapa pasa cuando responde. Sin esto, nada entra solo. */
 export function useAjustesProspeccion(orgId) {
-  const [ajustes, setAjustes] = useState({ responsables: {}, especialidades: [], referencias: {}, umbralIngreso: null, embudo: null })
+  const [ajustes, setAjustes] = useState({ responsables: {}, especialidades: [], referencias: {}, rateMinimo: null, embudo: null })
   useEffect(() => {
     if (!orgId) return
     return onSnapshot(doc(db, 'organizations', orgId, 'settings', 'prospeccion'), s => {
       const d = s.data() || {}
-      setAjustes({ responsables: d.responsables || {}, especialidades: d.especialidades || [], referencias: d.referencias || {}, umbralIngreso: Number(d.umbralIngreso) || null, embudo: d.embudo?.id ? d.embudo : null })
+      setAjustes({ responsables: d.responsables || {}, especialidades: d.especialidades || [], referencias: d.referencias || {}, rateMinimo: Number(d.rateMinimo) || null, embudo: d.embudo?.id ? d.embudo : null })
     }, () => {})
   }, [orgId])
   const guardar = (cambio) => setDoc(doc(db, 'organizations', orgId, 'settings', 'prospeccion'), cambio, { merge: true })
@@ -205,10 +205,12 @@ export async function pasarAEmbudo(orgId, p, pipelineId, uid) {
     t.set(lead, datosLead)
     t.update(ref, { leadId: lead.id, pipelineId, pasadoEn: serverTimestamp(), pasadoPor: uid || null, actualizadoEn: serverTimestamp() })
   })
+  const perfil = perfilDe(p)
   const resumen = [
     `Viene de Prospección. ${p.especialidadNombre || nombreEspecialidad(p.especialidad)} · ${[p.ciudad, p.estado].filter(Boolean).join(', ')}`,
     p.cedula ? `Cédula ${p.cedula}${p.cedulaValidada ? ' (validada en la SEP)' : ' (sin validar)'}` : '',
     p.atiende ? `Atiende en: ${p.atiende}${p.telefonoClinica ? ` · tel. clínica ${p.telefonoClinica}` : ''}` : '',
+    perfil.rate !== null ? `Rate ${perfil.rate} de 100 · ${PERFILES[perfil.tipo].nombre}. ${PERFILES[perfil.tipo].ayuda}` : '',
     p.ingresoMensual ? `Ingreso mensual estimado: $${Number(p.ingresoMensual).toLocaleString('es-MX')}${p.ingresoComo ? ` (${p.ingresoComo})` : ''}` : '',
     [p.sitio, p.instagram, p.facebook, p.linkedin, p.doctoralia].filter(Boolean).join(' · '),
     p.notas || '',

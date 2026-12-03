@@ -46,8 +46,8 @@ export const ESTADOS_MX = [
   'Sinaloa', 'Sonora', 'Tabasco', 'Tamaulipas', 'Tlaxcala', 'Veracruz', 'Yucatán', 'Zacatecas',
 ]
 
-/** El umbral que fijó el equipo para aceptar a alguien. */
-export const UMBRAL_INGRESO = 3_000_000
+/** Desde qué rate un médico es candidato. Se cambia en «Ajustes». */
+export const RATE_MINIMO = 65
 
 /** La cédula, solo dígitos. Las del Registro Nacional de Profesionistas
  *  tienen de 7 a 8. */
@@ -89,6 +89,7 @@ export const PROSPECTO_VACIO = {
   ingresoMensual: '',     // estimado, en pesos
   ingresoComo: '',        // cómo se estimó (lo escribe la calculadora)
   calculo: null,          // los datos de la calculadora, para poder retomarla
+  senales: {},            // { servicios, redes, google, consultorio }: 0, 1 o 2
   // Las fuentes, cada una en su lugar. Antes era un solo cuadro de texto y
   // terminaba siendo un montón de enlaces sin saber cuál respaldaba qué.
   fuenteSep: '',          // la consulta de la cédula en la SEP
@@ -110,7 +111,8 @@ export function faltantes(p) {
   else if (!p.cedulaValidada) f.push('validar la cédula en la SEP')
   if (!String(p.ciudad || '').trim()) f.push('ciudad')
   if (!claveTelefono(p.telefono) && !claveTelefono(p.whatsapp) && !String(p.email || '').trim() && !claveTelefono(p.telefonoClinica)) f.push('un medio de contacto')
-  if (!Number(p.ingresoMensual)) f.push('ingreso estimado')
+  // Las fichas de antes del rate traen su ingreso estimado: con eso basta.
+  if (perfilDe(p).rate === null && !Number(p.ingresoMensual)) f.push('completar su perfil')
   return f
 }
 
@@ -127,45 +129,97 @@ export function todasLasEspecialidades(extra = []) {
   return [...base, ...propias, ESPECIALIDADES.find(e => e.id === 'otra')]
 }
 
-/* ── El ingreso estimado del MÉDICO ───────────────────────────────────────
+/* ── El perfil del médico ──────────────────────────────────────────────────
  *
- * Se estima lo que gana el médico, no la clínica: sus consultas, más las
- * cirugías y procedimientos que hace (también los que opera fuera, en
- * hospitales), más lo demás que cobra. Es lo que dice si puede pagar y cuánto
- * vale para él mejorar.
+ * Con pocos datos se sabe si alguien es candidato. Antes se pedía estimar todo
+ * lo que gana, cirugía por cirugía, y eso frenaba la prospección. Ahora:
  *
- *   consultas al mes = horas de consulta a la semana × (60 ÷ minutos por
- *                      consulta) × ocupación × 4.33 semanas
- *   ingreso = consultas al mes × precio de consulta
- *           + Σ procedimientos y cirugías (precio × cuántos al mes)
- *           + Σ otros ingresos (precio × cuántos al mes)
+ *   consultas al mes = horas a la semana × (60 ÷ minutos por cita)
+ *                      × ocupación × 4.33 semanas
  *
- * La ocupación es lo más difícil de saber; la guía de partida sale de la
- * próxima cita libre en Doctoralia (ver GUIA_OCUPACION). Las referencias por
- * especialidad (precios típicos, cirugías típicas) las va llenando el equipo:
- * con el tiempo son la base de datos de la industria. */
-export const CALCULO_VACIO = { precioConsulta: '', horasSemana: '', minutos: 30, ocupacion: 60, procedimientos: [], otros: [] }
+ *   rate (0 a 100) = su consulta (30: la mitad por precio, la mitad por lo que
+ *                    factura) + servicios (25) + redes (15) + Google (15)
+ *                    + consultorio (15)
+ *
+ * El rate dice si puede pagar. Su agenda dice de qué hablarle: llenarla o
+ * crecer. Los puntos son el punto de partida; se ajustan con casos reales. */
+export const CALCULO_VACIO = { precioConsulta: '', horasSemana: '', minutos: 30, cuposLibres: '', ocupacion: '', procedimientos: [], otros: [] }
 
-/* Regla de partida para la ocupación: qué tan llena está su agenda según
- * cuándo es la próxima cita libre en Doctoralia. Es una guía del equipo para
- * no adivinar; se ajusta con la experiencia. */
+/* Cuando no se ven sus cupos: qué tan llena está su agenda según cuándo es la
+ * próxima cita libre. */
 export const GUIA_OCUPACION = [
   { cuando: 'Hoy o mañana', ocupacion: 45 },
   { cuando: 'En 2 a 4 días', ocupacion: 65 },
   { cuando: 'En 5 días o más', ocupacion: 85 },
 ]
 
-/* Dónde encontrar cada dato. Sale junto a cada campo de la calculadora. */
 export const DONDE_BUSCAR = {
-  precioConsulta: 'Doctoralia muestra el precio en el perfil. Si no, su sitio, o una llamada como paciente.',
-  horasSemana: 'Los horarios de consulta en Doctoralia o en Google Maps. Suma las horas de todas sus sedes.',
-  minutos: 'Lo normal es 20 a 30. Si en Doctoralia los horarios libres van cada 20 minutos, son 20.',
-  ocupacion: 'Mira cuándo es la próxima cita libre en Doctoralia y usa la guía.',
-  procedimientos: 'Sus servicios en Doctoralia (muchos traen precio), su sitio, y sus redes: los antes y después dicen qué opera y qué tan seguido. Incluye lo que opera en hospitales.',
+  procedimientos: 'Incluye lo que opera en hospitales.',
   otros: 'Estudios, consultas en otra sede, asesorías, ventas de producto.',
 }
 
+export const SENALES = [
+  { id: 'servicios', nombre: 'Servicios', puntos: 25, niveles: ['Solo consulta', 'Procedimientos menores', 'Cirugías o tratamientos de $20,000 o más'] },
+  { id: 'redes', nombre: 'Redes', puntos: 15, niveles: ['No tiene o están quietas', 'Activas', 'Muy cuidadas o con anuncios'] },
+  { id: 'google', nombre: 'Google', puntos: 15, niveles: ['Pocas reseñas o nota baja', '20 reseñas o más, de 4.3 en adelante', '50 reseñas o más, de 4.7 en adelante'] },
+  { id: 'consultorio', nombre: 'Consultorio', puntos: 15, niveles: ['Compartido o no se ve', 'Propio', 'Propio con personal, o varias sedes'] },
+]
+
+export const PERFILES = {
+  agenda: { nombre: 'Llenar agenda', ayuda: 'Tiene espacios libres: se le habla de llenar su consulta.' },
+  crecer: { nombre: 'Crecer', ayuda: 'Su agenda está casi llena: se le habla de más tratamientos, otra sede o equipo.' },
+}
+const AGENDA_LLENA = 70 // % ocupado desde el que se le habla de crecer
+
+/** Dónde mirar cada cosa, ya con el nombre del médico escrito. */
+export function buscarEn(p, especialidad = '') {
+  const q = (...t) => encodeURIComponent(t.filter(Boolean).join(' '))
+  const google = (...t) => `https://www.google.com/search?q=${q(...t)}`
+  const propio = (u) => (/^https?:\/\//i.test(u || '') ? u : '')
+  return {
+    doctoralia: propio(p.doctoralia) || google(p.nombre, p.ciudad, 'Doctoralia'),
+    servicios: [['Su sitio', propio(p.sitio) || google(p.nombre, especialidad, p.ciudad)]],
+    redes: [
+      ['Redes', propio(p.instagram) || propio(p.facebook) || google(p.nombre, especialidad, 'Instagram Facebook')],
+      ['Anuncios', `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=MX&q=${q(p.nombre)}`],
+    ],
+    google: [['Maps', propio(p.fuenteMaps) || `https://www.google.com/maps/search/?api=1&query=${q(p.nombre, especialidad, p.ciudad)}`]],
+  }
+}
+
 const num = (v) => Number(String(v ?? '').replace(/[^\d.]/g, '')) || 0
+
+const cuposSemana = (c) => num(c.horasSemana) * (60 / (num(c.minutos) || 30))
+
+/** La ocupación según los cupos libres de los próximos 7 días. null si no se sabe. */
+export function ocupacionDe(c) {
+  const cupos = cuposSemana(c)
+  if (!cupos || String(c.cuposLibres ?? '') === '') return null
+  return Math.round(Math.max(0, 1 - num(c.cuposLibres) / cupos) * 100)
+}
+
+/** El perfil completo. `rate` es null hasta tener todo; `tipo` y `agenda` salen
+ *  en cuanto está la consulta. */
+export function perfilDe(p) {
+  const c = p?.calculo || {}
+  const s = p?.senales || {}
+  const precio = num(c.precioConsulta)
+  const faltan = []
+  if (!precio) faltan.push('precio de consulta')
+  if (!num(c.horasSemana)) faltan.push('horas por semana')
+  if (String(c.ocupacion ?? '') === '') faltan.push('cupos libres')
+  let agenda = null
+  if (!faltan.length) {
+    const factura = calcularIngreso(c).deConsultas
+    agenda = { ocupacion: num(c.ocupacion), factura, vacio: Math.max(0, cuposSemana(c) * 4.33 * precio - factura) }
+  }
+  for (const x of SENALES) if (!Number.isInteger(s[x.id])) faltan.push(x.id === 'google' ? x.nombre : x.nombre.toLowerCase())
+  const tramo = (v, desde, hasta) => Math.min(1, Math.max(0, (v - desde) / (hasta - desde)))
+  const rate = faltan.length ? null : Math.round(
+    15 * tramo(precio, 500, 1500) + 15 * tramo(agenda.factura, 0, 300_000) +
+    SENALES.reduce((t, x) => t + x.puntos * s[x.id] / 2, 0))
+  return { rate, faltan, agenda, tipo: agenda ? (agenda.ocupacion >= AGENDA_LLENA ? 'crecer' : 'agenda') : '' }
+}
 
 export function calcularIngreso(c = {}) {
   const consultasMes = Math.round(num(c.horasSemana) * (60 / (num(c.minutos) || 30)) * (num(c.ocupacion) / 100) * 4.33)
@@ -223,7 +277,14 @@ export const COLUMNAS_PROSPECTOS = [
   ['responsable', 'Correo del responsable'],
   ['tratamiento', 'Tratamiento (Dr./Dra.)'],
   ['notas', 'Notas'],
+  ['precio_consulta', 'Precio de consulta'],
+  ['horas_semana', 'Horas de consulta por semana'],
+  ['minutos_cita', 'Minutos por cita'],
+  ['cupos_libres', 'Cupos libres en 7 días'],
+  ['ocupacion', 'Ocupación (%)'],
+  ...SENALES.map(s => [s.id, `${s.nombre} (bajo/medio/alto)`]),
 ]
+const NIVELES = ['bajo', 'medio', 'alto']
 
 /** Un prospecto → su fila, en el orden de COLUMNAS_PROSPECTOS. Es el camino de
  *  regreso de `filaAProspecto`: lo que se exporta se puede volver a importar. */
@@ -239,10 +300,17 @@ export function prospectoAFila(p, { miembros = [], especialidades = [] } = {}) {
     fuente_maps: p.fuenteMaps,
     fuentes: (p.fuentesOtras || []).map(f => f.url).filter(Boolean).join(' '),
     responsable: miembros.find(m => m.id === p.responsable)?.email || '',
+    precio_consulta: p.calculo?.precioConsulta,
+    horas_semana: p.calculo?.horasSemana,
+    minutos_cita: p.calculo?.minutos,
+    cupos_libres: p.calculo?.cuposLibres,
+    ocupacion: p.calculo?.ocupacion,
+    ...Object.fromEntries(SENALES.map(s => [s.id, NIVELES[p.senales?.[s.id]]])),
   }
   return COLUMNAS_PROSPECTOS.map(([k]) => v[k] ?? '')
 }
 
+const cifra = (t) => t.replace(/[^\d.]/g, '')
 const siNo = (v) => /^(s[ií]|si|yes|y|1|true|x)$/i.test(String(v || '').trim())
 
 function especialidadDe(v) {
@@ -292,6 +360,14 @@ export function filaAProspecto(fila, miembros = [], especialidades = []) {
     tratamiento: /^dra/i.test(v('tratamiento')) ? 'Dra.' : /^dr/i.test(v('tratamiento')) ? 'Dr.' : '',
     notas: v('notas'),
   }
+  const calculo = { ...CALCULO_VACIO, precioConsulta: cifra(v('precio_consulta')), horasSemana: cifra(v('horas_semana')), minutos: cifra(v('minutos_cita')) || 30, cuposLibres: cifra(v('cupos_libres')), ocupacion: cifra(v('ocupacion')) }
+  calculo.ocupacion = ocupacionDe(calculo) ?? calculo.ocupacion
+  if (calculo.precioConsulta || calculo.horasSemana) {
+    p.calculo = calculo
+    const i = calcularIngreso(calculo)
+    if (!p.ingresoMensual && i.total) Object.assign(p, { ingresoMensual: i.total, ingresoComo: i.texto })
+  }
+  p.senales = Object.fromEntries(SENALES.map(s => [s.id, NIVELES.indexOf(normalizar(v(s.id)))]).filter(([, n]) => n >= 0))
   const problemas = []
   if (!p.nombre) problemas.push('sin nombre')
   if (p.cedula && !cedulaValida(p.cedula)) problemas.push('cédula con formato raro')
