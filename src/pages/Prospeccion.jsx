@@ -370,7 +370,14 @@ function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos
         )}
 
         <section className="grid gap-3 md:grid-cols-2">
-          <Campo etiqueta="Nombre completo"><Entrada valor={p.nombre} cambiar={set('nombre')} placeholder="Como aparece en la SEP" /></Campo>
+          <Campo etiqueta="Nombre completo">
+            <div className="flex gap-1.5">
+              <select className="input !w-[84px] shrink-0" value={p.tratamiento} onChange={set('tratamiento')} aria-label="Tratamiento">
+                <option value="">—</option><option>Dr.</option><option>Dra.</option>
+              </select>
+              <div className="flex-1"><Entrada valor={p.nombre} cambiar={set('nombre')} placeholder="Como aparece en la SEP" /></div>
+            </div>
+          </Campo>
           <Campo etiqueta="Especialidad">
             <div className="flex gap-1.5">
               <select className="input flex-1" value={p.especialidad} onChange={set('especialidad')}>

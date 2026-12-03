@@ -54,9 +54,9 @@ export default function InvitacionDoc({ inv, onCta }) {
         </header>
 
         <div className="pb-8">
-          <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#8e8e93] mb-2">Para</p>
+          <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#8e8e93] mb-2">Atención</p>
           <h1 className="text-[30px] sm:text-[38px] font-extrabold leading-[1.1] tracking-tight" style={{ fontFamily: "'Plus Jakarta Sans', Inter, Arial, sans-serif" }}>
-            {m.nombre || 'Nombre del médico'}
+            {m.tratamiento && !/^dra?\.?\s/i.test(m.nombre || '') ? `${m.tratamiento} ` : ''}{m.nombre || 'Nombre del médico'}
           </h1>
           <p className="mt-2 text-[15px] text-[#3a3a3c]">
             {[m.especialidadNombre || nombreEspecialidad(m.especialidad), m.atiende, [m.ciudad, m.estado].filter(Boolean).join(', ')].filter(x => x && x !== '—').join(' · ')}
@@ -71,7 +71,7 @@ export default function InvitacionDoc({ inv, onCta }) {
           <p className="mt-3 text-[15px] leading-relaxed text-[#3a3a3c]">{inv.gancho?.texto}</p>
           {inv.costo && (
             <div className="mt-5 rounded-2xl bg-[#f5f5f7] px-5 py-4">
-              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#8e8e93] mb-1">Lo que está en juego</p>
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#8e8e93] mb-1">La oportunidad</p>
               <p className="text-[15px] leading-relaxed font-semibold">{inv.costo}</p>
             </div>
           )}

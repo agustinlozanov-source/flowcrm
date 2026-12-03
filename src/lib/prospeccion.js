@@ -69,6 +69,7 @@ export const claveTelefono = (t) => {
 }
 
 export const PROSPECTO_VACIO = {
+  tratamiento: '',        // Dr. o Dra.: la invitación va dirigida así
   nombre: '',
   especialidad: 'cardiologia',
   estado: '',

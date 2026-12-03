@@ -1,15 +1,15 @@
 /* Una invitación de ejemplo para revisar el diseño en desarrollo
  * (/invitacion/muestra/muestra). Datos inventados. */
-import { gancho, costoSugerido, PROPUESTA_BASE, PRUEBA_BASE } from '@/lib/invitacion'
+import { gancho, OPORTUNIDAD_BASE, PROPUESTA_BASE, PRUEBA_BASE } from '@/lib/invitacion'
 
-const medico = { nombre: 'Dra. Ana López Ruiz', especialidad: 'oftalmologia', atiende: 'Centro Oftalmológico del Valle', ciudad: 'Monterrey', estado: 'Nuevo León', ingresoMensual: 3500000 }
+const medico = { tratamiento: 'Dra.', nombre: 'Ana López Ruiz', especialidad: 'oftalmologia', atiende: 'Centro Oftalmológico del Valle', ciudad: 'Monterrey', estado: 'Nuevo León', ingresoMensual: 3500000 }
 
 export default {
   codigo: 'INV-K7P2X',
   fecha: '2 de diciembre de 2026',
   medico,
   gancho: gancho('sin_seguimiento', medico),
-  costo: costoSugerido(medico),
+  costo: OPORTUNIDAD_BASE,
   propuesta: PROPUESTA_BASE,
   prueba: PRUEBA_BASE,
   cotizacion: { incluir: true, moneda: 'MXN', vigencia: '30 días', nota: 'Precios más IVA.', partidas: [

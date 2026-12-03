@@ -13,7 +13,7 @@ import { X, Copy, ExternalLink, FileDown, MessageCircle, Plus, Trash2, Lightbulb
 import { collection, doc, getDoc, getDocs, limit, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import {
-  HALLAZGOS, GANCHOS, gancho as armarGancho, sugerirGancho, costoSugerido, nuevoCodigo,
+  HALLAZGOS, GANCHOS, gancho as armarGancho, sugerirGancho, OPORTUNIDAD_BASE, nuevoCodigo,
   mensajeWhatsApp, waLink, PRUEBA_BASE, PROPUESTA_BASE,
 } from '@/lib/invitacion'
 import InvitacionDoc from './InvitacionDoc'
@@ -95,7 +95,8 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, cerrar }) {
         setId(d.id)
         setHallazgos(x.hallazgos || [])
         setEstado({ enviada: !!x.enviada, respondio: !!x.respondio, vistas: x.vistas || 0, clics: x.clics || {} })
-        setInv(x)
+        // Las primeras llevaban el ingreso del médico en el texto: se cambia.
+        setInv(/ingreso estimado/i.test(x.costo || '') ? { ...x, costo: OPORTUNIDAD_BASE } : x)
         return
       }
       const m = yo.data() || {}
@@ -103,9 +104,9 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, cerrar }) {
       setInv({
         codigo: nuevoCodigo(),
         fecha: new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }),
-        medico: { nombre: p.nombre, especialidad: p.especialidad, especialidadNombre: p.especialidadNombre || '', atiende: p.atiende || '', ciudad: p.ciudad || '', estado: p.estado || '' },
+        medico: { nombre: p.nombre, tratamiento: p.tratamiento || '', especialidad: p.especialidad, especialidadNombre: p.especialidadNombre || '', atiende: p.atiende || '', ciudad: p.ciudad || '', estado: p.estado || '' },
         gancho: armarGancho(sugerido.id, p),
-        costo: costoSugerido(p),
+        costo: OPORTUNIDAD_BASE,
         propuesta: PROPUESTA_BASE,
         prueba: PRUEBA_BASE,
         cotizacion: { incluir: false, partidas: [{ concepto: '', detalle: '', precio: '' }], moneda: 'MXN', vigencia: '30 días', nota: '' },
@@ -230,7 +231,7 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, cerrar }) {
               <Campo etiqueta="Explicación" ayuda="Ajústala con lo que viste de este consultorio: entre más concreto, más pega.">
                 <textarea className="input min-h-[96px]" value={inv.gancho?.texto || ''} onChange={campo('gancho.texto')} />
               </Campo>
-              <Campo etiqueta="Lo que está en juego (opcional)" ayuda="Estimación a partir de su ingreso. Déjalo vacío para no mostrarlo.">
+              <Campo etiqueta="La oportunidad (opcional)" ayuda="Nunca pongas aquí su ingreso: es un dato interno para saber si es candidato. Déjalo vacío para no mostrarlo.">
                 <textarea className="input min-h-[64px]" value={inv.costo || ''} onChange={campo('costo')} />
               </Campo>
             </Bloque>

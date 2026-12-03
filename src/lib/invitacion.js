@@ -103,14 +103,14 @@ export function sugerirGancho(p, hallazgos = [], stats = []) {
   return { id: 'respuesta_lenta', por: 'es el que aplica a casi todos los consultorios' }
 }
 
-/** Una cifra conservadora de lo que vale mejorar, a partir del ingreso
- *  estimado. Se muestra como estimación y con la cuenta a la vista. */
-export function costoSugerido(p) {
-  const ingreso = Number(p?.ingresoMensual) || 0
-  if (!ingreso) return ''
-  const cinco = Math.round(ingreso * 0.05 / 1000) * 1000
-  return `Con un ingreso estimado de $${ingreso.toLocaleString('es-MX')} al mes, recuperar el 5% de los pacientes que hoy se pierden en el camino son alrededor de $${cinco.toLocaleString('es-MX')} al mes.`
-}
+/* La oportunidad, sin cifras del médico.
+ *
+ * Su ingreso estimado es un dato interno: sirve para saber si es candidato y
+ * nunca va en la invitación. Mostrárselo sería una irresponsabilidad. Lo que
+ * se le enseña es lo que tiene por delante, en términos prudentes: muchos
+ * médicos consolidados no tienen un problema de agenda; lo que les falta es
+ * predictibilidad y un origen de pacientes que se pueda medir. */
+export const OPORTUNIDAD_BASE = 'Asumimos que, con un origen de pacientes que se pueda medir y seguimiento a cada uno, su práctica puede crecer entre 20 y 30% de forma sostenida. Y, sobre todo, ganar predictibilidad: saber cada semana cuántos pacientes vienen, de dónde y cuáles están por decidir.'
 
 const ALFABETO = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 /** El código que viaja en el botón de WhatsApp: cuando el médico escribe, el
@@ -126,8 +126,13 @@ export const waLink = (numero, texto) => `https://wa.me/${soloDigitos(numero)}${
 
 /** El saludo: «Dr. Pérez» o «Dra. Pérez» si el nombre lo trae; si no, el
  *  nombre completo. */
-export function trato(nombre) {
+export function trato(nombre, tratamiento) {
   const n = String(nombre || '').trim()
+  if (tratamiento && !/^dra?\.?\s/i.test(n)) {
+    const partes = n.split(/\s+/)
+    const apellido = partes.length >= 3 ? partes[partes.length - 2] : partes[partes.length - 1]
+    return `${tratamiento} ${apellido}`
+  }
   const m = n.match(/^(dra?\.?)\s+(.+)$/i)
   if (!m) return n
   const partes = m[2].split(/\s+/)
@@ -146,7 +151,7 @@ export function mensajeWhatsApp(inv, enlace) {
     a.linkedin,
   ].filter(Boolean).join('\n')
   return [
-    `${trato(inv.medico?.nombre) || 'Doctor'}, buen día. Soy ${a.nombre || 'parte del equipo'} de Flow Hub.`,
+    `${trato(inv.medico?.nombre, inv.medico?.tratamiento) || 'Doctor'}, buen día. Soy ${a.nombre || 'parte del equipo'} de Flow Hub.`,
     '',
     `Le escribo porque ${inv.gancho?.corto || 'preparé algo puntual para su consultorio'}.`,
     '',

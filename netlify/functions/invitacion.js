@@ -34,6 +34,9 @@ exports.handler = async (event) => {
       const snap = await db.collection('organizations').doc(o).collection('invitaciones').doc(i).get()
       if (!snap.exists || snap.data().archivada) return responder(404, { error: 'Esta invitación ya no está disponible' })
       const d = snap.data()
+      // Las primeras invitaciones llevaban el ingreso estimado del médico en
+      // este texto. Es un dato interno y nunca debe llegarle.
+      if (/ingreso estimado/i.test(d.costo || '')) d.costo = null
       return responder(200, Object.fromEntries(PUBLICO.map(k => [k, d[k] ?? null])))
     }
 
