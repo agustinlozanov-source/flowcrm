@@ -9,7 +9,7 @@
  * estadística con la que después se decide qué gancho funciona mejor.
  *
  *   GET  ?o=<orgId>&i=<id>                 → la invitación
- *   POST { o, i, evento: vista|agente|asesor }  → la cuenta
+ *   POST { o, i, evento, detalle? }        → la cuenta (ver src/lib/interes.js)
  */
 const admin = require('firebase-admin')
 const { initDb } = require('./lib/firebase')
@@ -23,7 +23,12 @@ const responder = (statusCode, datos) => ({
 const valido = (s) => /^[A-Za-z0-9_-]{6,64}$/.test(String(s || ''))
 
 // Solo lo que se pinta. Ni notas internas, ni quién la creó, ni los conteos.
-const PUBLICO = ['codigo', 'fecha', 'medico', 'gancho', 'costo', 'propuesta', 'prueba', 'cotizacion', 'ctas', 'asesor']
+const PUBLICO = ['codigo', 'fecha', 'medico', 'gancho', 'costo', 'propuesta', 'prueba', 'cotizacion', 'ctas', 'asesor', 'video']
+
+const EVENTOS = ['vista', 'leyo', 'ventaja', 'sitio', 'linkedin', 'correo', 'video', 'asesor', 'agente']
+// El paso a paso se corta aquí: la página es pública y el documento no puede
+// crecer sin límite. Los conteos siguen.
+const MAX_RECORRIDO = 200
 
 exports.handler = async (event) => {
   try {
@@ -43,8 +48,8 @@ exports.handler = async (event) => {
     }
 
     if (event.httpMethod === 'POST') {
-      const { o, i, evento } = JSON.parse(event.body || '{}')
-      if (!valido(o) || !valido(i) || !['vista', 'agente', 'asesor'].includes(evento)) return responder(400, { error: 'Evento inválido' })
+      const { o, i, evento, detalle } = JSON.parse(event.body || '{}')
+      if (!valido(o) || !valido(i) || !EVENTOS.includes(evento)) return responder(400, { error: 'Evento inválido' })
       const ref = db.collection('organizations').doc(o).collection('invitaciones').doc(i)
       const snap = await ref.get()
       if (!snap.exists) return responder(404, { error: 'No existe' })
@@ -52,6 +57,10 @@ exports.handler = async (event) => {
       const cambio = evento === 'vista'
         ? { vistas: admin.firestore.FieldValue.increment(1), ultimaVistaEn: ahora, ...(snap.data().primeraVistaEn ? {} : { primeraVistaEn: ahora }) }
         : { [`clics.${evento}`]: admin.firestore.FieldValue.increment(1), ultimoClicEn: ahora }
+      if ((snap.data().recorrido || []).length < MAX_RECORRIDO) {
+        const d = /^[a-z_]{1,30}$/.test(String(detalle || '')) ? { d: detalle } : {}
+        cambio.recorrido = admin.firestore.FieldValue.arrayUnion({ e: evento, ...d, t: admin.firestore.Timestamp.now() })
+      }
       await ref.update(cambio)
       return responder(200, { ok: true })
     }

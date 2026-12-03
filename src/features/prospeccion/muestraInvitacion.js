@@ -16,6 +16,7 @@ export default {
     { concepto: 'Implementación del motor comercial', detalle: 'Diagnóstico, configuración del asistente y capacitación del equipo', precio: 9490 },
     { concepto: 'Plan mensual', detalle: 'Asistente, CRM y tablero semanal', precio: 5500 },
   ] },
+  video: 'https://example.com/video',
   ctas: { agente: '+15026600025', asesor: '+5218680000000' },
   asesor: { nombre: 'Agustín Lozano', puesto: 'Director', correo: 'agustin.lozano@flowhub.team', whatsapp: '+52 868 000 0000', linkedin: 'https://www.linkedin.com/in/ejemplo', foto: '' },
 }

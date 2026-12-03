@@ -9,8 +9,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import toast from 'react-hot-toast'
-import { Plus, Upload, Search, Users, CheckCircle2, Clock, XCircle, ArrowRightCircle, X, Download, ExternalLink, AlertTriangle, Mail, Copy, Calculator, Trash2 } from 'lucide-react'
+import { Plus, Upload, Search, Users, CheckCircle2, Clock, XCircle, ArrowRightCircle, X, Download, ExternalLink, AlertTriangle, Mail, Eye, Pencil, Copy, Calculator, Trash2 } from 'lucide-react'
 import EditorInvitacion from '@/features/prospeccion/EditorInvitacion'
+import Interes from '@/features/prospeccion/Interes'
+import { interesDe } from '@/lib/interes'
 import { alTocarFondo } from '@/lib/alTocarFondo'
 import { useAuthStore } from '@/store/authStore'
 import { useTeam } from '@/hooks/useTeam'
@@ -21,7 +23,7 @@ import {
   todasLasEspecialidades, slugEspecialidad, calcularIngreso, GUIA_OCUPACION, DONDE_BUSCAR,
 } from '@/lib/prospeccion'
 import {
-  useProspectos, useAjustesProspeccion, useEmbudos, buscarRepetidos, crearProspecto,
+  useProspectos, useAjustesProspeccion, useEmbudos, useInvitaciones, buscarRepetidos, crearProspecto,
   actualizarProspecto, pasarAEmbudo, Repetido,
 } from '@/features/prospeccion/useProspectos'
 
@@ -55,12 +57,14 @@ export default function Prospeccion() {
     return Object.fromEntries(Object.entries(por).map(([k, v]) => [k, [...v].sort((a, b) => a.localeCompare(b, 'es'))]))
   }, [lista])
   const embudos = useEmbudos(orgId)
+  const invitaciones = useInvitaciones(orgId)
 
   const [buscar, setBuscar] = useState('')
   const [fEsp, setFEsp] = useState('')
   const [fRev, setFRev] = useState('')
   const [fResp, setFResp] = useState('')
   const [fEstado, setFEstado] = useState('')
+  const [orden, setOrden] = useState('recientes')
   const [abierto, setAbierto] = useState(null) // prospecto | 'nuevo'
   const [importando, setImportando] = useState(false)
   const [configurando, setConfigurando] = useState(false)
@@ -70,13 +74,16 @@ export default function Prospeccion() {
 
   const visibles = useMemo(() => {
     const q = normalizar(buscar)
-    return (lista || []).filter(p =>
+    const filtrados = (lista || []).filter(p =>
       (!fEsp || p.especialidad === fEsp) &&
       (!fRev || p.revision === fRev) &&
       (!fResp || p.responsable === fResp) &&
       (!fEstado || p.estado === fEstado) &&
       (!q || normalizar([p.nombre, p.cedula, p.ciudad, p.atiende].join(' ')).includes(q)))
-  }, [lista, buscar, fEsp, fRev, fResp, fEstado])
+    if (orden !== 'interes') return filtrados
+    const puntos = (p) => interesDe(invitaciones[p.id])?.puntos ?? -1
+    return filtrados.sort((a, b) => puntos(b) - puntos(a))
+  }, [lista, buscar, fEsp, fRev, fResp, fEstado, orden, invitaciones])
 
   const conteo = useMemo(() => {
     const c = { total: lista?.length || 0, aceptado: 0, pendiente: 0, descartado: 0, enEmbudo: 0 }
@@ -169,6 +176,10 @@ export default function Prospeccion() {
           <option value="">Todo el equipo</option>
           {members.map(m => <option key={m.id} value={m.id}>{m.name || m.email}</option>)}
         </select>
+        <select value={orden} onChange={e => setOrden(e.target.value)} className="input !w-auto text-[13px]" aria-label="Orden">
+          <option value="recientes">Recientes primero</option>
+          <option value="interes">Más interesados primero</option>
+        </select>
       </div>
 
       {error && <p className="mb-3 rounded-card bg-red-50 text-red-700 text-[13px] px-3 py-2">No se pudo leer la base: {error}</p>}
@@ -206,9 +217,19 @@ export default function Prospeccion() {
                 <td className="px-3 py-2.5" onClick={e => e.stopPropagation()}>
                   {/* La invitación no depende de la revisión ni del mínimo de
                       ingreso: hay excepciones, y la decisión es de quien vende. */}
-                  <button onClick={() => setInvitar(p)} className="inline-flex items-center gap-1 rounded-btn border border-border px-2.5 py-1 text-[12px] font-semibold text-secondary hover:text-primary hover:bg-surface-2">
-                    <Mail size={13} /> Armar
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button onClick={() => setInvitar(p)} className="inline-flex items-center gap-1 rounded-btn border border-border px-2.5 py-1 text-[12px] font-semibold text-secondary hover:text-primary hover:bg-surface-2">
+                      {invitaciones[p.id] ? <><Pencil size={13} /> Editar</> : <><Mail size={13} /> Armar</>}
+                    </button>
+                    {invitaciones[p.id] && (
+                      <>
+                        <a href={`/invitacion/${orgId}/${invitaciones[p.id].id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-btn border border-border px-2.5 py-1 text-[12px] font-semibold text-secondary hover:text-primary hover:bg-surface-2">
+                          <Eye size={13} /> Ver
+                        </a>
+                        <Interes inv={invitaciones[p.id]} />
+                      </>
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}

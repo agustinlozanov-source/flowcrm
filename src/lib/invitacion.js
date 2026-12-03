@@ -177,12 +177,45 @@ export function mensajeWhatsApp(inv, enlace) {
  * cliente: los casos con nombre se cuentan en la conversación, cuando alguien
  * pregunta y el cliente ya lo autorizó. Es un texto editable en cada
  * invitación; esto es solo de dónde parte. */
-export const PRUEBA_BASE = 'En la industria médica, con una campaña de menos de $5,000 pesos creamos un embudo de casi $1,000,000 entre oportunidades directas e indirectas. Después, al dar seguimiento con esos datos, el equipo destrabó más cirugías y más ingresos.'
+export const PRUEBA_BASE = 'Con una campaña de menos de $5,000 pesos creamos un embudo de casi $1,000,000 entre oportunidades directas e indirectas. Después, al dar seguimiento con esos datos, el equipo destrabó más cirugías y más ingresos.'
 
 // La primera versión convertía un caso en varios y agregaba un dato que nadie dio.
 export const PRUEBA_VIEJA = /sin gastar un peso más en anuncios/i
 
 export const PROPUESTA_BASE = 'Un motor comercial para su consultorio: que cada paciente que le escribe reciba respuesta y cita a cualquier hora, que quien fue a valoración y no regresó tenga seguimiento, y que cada semana usted sepa en qué paso se le van los pacientes. Lo instalamos, lo entrenamos con su forma de atender y capacitamos a su equipo para operarlo.'
+
+/* Las ventajas, en tarjetas que se tocan para leer más. Cuál toca cada médico
+ * queda registrado: es la pista de qué hablarle en la llamada. */
+export const VENTAJAS = [
+  { id: 'vendedor', titulo: 'Vendedor 24/7', texto: 'Responde dudas, califica a cada paciente y le ofrece cita, también de noche y en fin de semana.' },
+  { id: 'atencion', titulo: 'Atención 24/7', texto: 'WhatsApp e Instagram contestados con la forma de atender de su consultorio.' },
+  { id: 'seguimiento', titulo: 'Seguimiento', texto: 'A quien preguntó y se quedó callado se le vuelve a escribir. Y su equipo ve quién fue a valoración y no ha regresado.' },
+  { id: 'base', titulo: 'Base de datos clasificada', texto: 'Cada paciente con su motivo, su origen y en qué paso va. Deja de vivir en un celular.' },
+  { id: 'predictibilidad', titulo: 'Predictibilidad', texto: 'Sepa cuántos pacientes vienen, de dónde llegan y cuáles están por decidir.' },
+  { id: 'reporte', titulo: 'Reporte semanal', texto: 'Un tablero que dice en qué paso se van los pacientes y a quién conviene llamar primero.' },
+]
+
+/** Solo enlaces web: un enlace pegado sin «https://» se completa. */
+const enlaceWeb = (t) => {
+  const u = String(t || '').trim()
+  if (!u) return ''
+  if (/^https?:\/\//i.test(u)) return u
+  return /^[\w-]+(\.[\w-]+)+(\/|$)/.test(u) ? `https://${u}` : ''
+}
+
+/** A dónde lleva cada botón. La llave es también el evento que se registra. */
+export function enlacesDe(inv) {
+  const a = inv?.asesor || {}
+  const ref = `[${inv?.codigo || ''}]`
+  return {
+    agente: inv?.ctas?.agente ? waLink(inv.ctas.agente, `Hola, soy ${inv.medico?.nombre || 'médico'}. Quiero agendar mi demo de Flow Hub. ${ref}`) : '',
+    asesor: inv?.ctas?.asesor ? waLink(inv.ctas.asesor, `Hola ${a.nombre?.split(' ')[0] || ''}, recibí la invitación de Flow Hub. ${ref}`) : '',
+    video: enlaceWeb(inv?.video),
+    linkedin: enlaceWeb(a.linkedin),
+    sitio: 'https://flowhub.team',
+    correo: a.correo ? `mailto:${a.correo}` : '',
+  }
+}
 
 export const PILARES = [
   { titulo: 'Tecnología', texto: 'Un asistente que contesta, califica y agenda en WhatsApp e Instagram, conectado a su agenda.' },

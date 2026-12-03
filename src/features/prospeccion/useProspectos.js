@@ -41,6 +41,25 @@ export function useAjustesProspeccion(orgId) {
   return { ...ajustes, guardar }
 }
 
+/** La invitación más reciente de cada médico, en vivo: la lista enseña qué tanto
+ *  interés ha mostrado sin tener que recargar. */
+export function useInvitaciones(orgId) {
+  const [porMedico, setPorMedico] = useState({})
+  useEffect(() => {
+    if (!orgId) return
+    return onSnapshot(query(collection(db, 'organizations', orgId, 'invitaciones'), limit(5000)), s => {
+      const t = (x) => x.creadaEn?.toMillis?.() || Date.now()
+      const m = {}
+      s.docs.forEach(d => {
+        const x = { id: d.id, ...d.data() }
+        if (!m[x.prospectoId] || t(x) > t(m[x.prospectoId])) m[x.prospectoId] = x
+      })
+      setPorMedico(m)
+    }, e => console.error('[invitaciones]', e))
+  }, [orgId])
+  return porMedico
+}
+
 export function useEmbudos(orgId) {
   const [embudos, setEmbudos] = useState([])
   useEffect(() => {

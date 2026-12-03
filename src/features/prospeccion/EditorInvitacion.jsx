@@ -54,6 +54,8 @@ function Interruptor({ valor, cambiar, texto }) {
   )
 }
 
+const CONTENIDO = ['codigo', 'fecha', 'medico', 'gancho', 'costo', 'propuesta', 'prueba', 'cotizacion', 'ctas', 'asesor', 'video']
+
 // `foto` es de las primeras invitaciones, cuando se pegaba un enlace.
 const fotoDe = (m) => m?.photoURL || m?.foto || ''
 
@@ -122,6 +124,7 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, cerrar }) {
         gancho: armarGancho(sugerido.id, p),
         costo: OPORTUNIDAD_BASE,
         propuesta: PROPUESTA_BASE,
+        video: ajustes.data()?.videoInvitacion || '',
         prueba: PRUEBA_BASE,
         cotizacion: { incluir: false, partidas: [{ concepto: '', detalle: '', precio: '' }], moneda: 'MXN', vigencia: '30 días', nota: '' },
         ctas: { agente: ajustes.data()?.whatsappAgente || '', asesor: m.whatsapp || '' },
@@ -161,9 +164,10 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, cerrar }) {
     try {
       const nuevo = !id
       const docId = id || idAleatorio()
-      // Los conteos y las marcas de enviada se guardan aparte: los que trae
-      // `inv` son los de cuando se abrió el editor y borrarían los nuevos.
-      const { vistas, clics, enviada, enviadaEn, respondio, respondioEn, primeraVistaEn, ultimaVistaEn, ultimoClicEn, creadaEn, creadaPor, ...contenido } = inv
+      // Solo el contenido: los conteos que trae `inv` son los de cuando se abrió
+      // el editor y borrarían lo que el médico haya hecho desde entonces.
+      const contenido = Object.fromEntries(CONTENIDO.filter(k => inv[k] !== undefined).map(k => [k, inv[k]]))
+      const { creadaPor } = inv
       await setDoc(doc(db, 'organizations', orgId, 'invitaciones', docId), {
         ...contenido,
         orgId, prospectoId: p.id, especialidad: p.especialidad, hallazgos,
@@ -179,7 +183,8 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, cerrar }) {
           ...(a.foto ? { photoURL: a.foto } : {}),
         }).catch(() => {})
       }
-      if (inv.ctas?.agente) await setDoc(doc(db, 'organizations', orgId, 'settings', 'prospeccion'), { whatsappAgente: inv.ctas.agente }, { merge: true })
+      const recordar = { ...(inv.ctas?.agente ? { whatsappAgente: inv.ctas.agente } : {}), ...(inv.video ? { videoInvitacion: inv.video } : {}) }
+      if (Object.keys(recordar).length) await setDoc(doc(db, 'organizations', orgId, 'settings', 'prospeccion'), recordar, { merge: true })
       setId(docId)
       toast.success(nuevo ? 'Invitación lista' : 'Invitación guardada')
     } catch (e) {
@@ -217,7 +222,7 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, cerrar }) {
           <div className="min-w-0">
             <h2 className="font-display text-[17px] font-extrabold text-primary truncate">Invitación para {p.nombre}</h2>
             <p className="text-[12px] text-tertiary">
-              {id ? `Ref. ${inv.codigo} · ${estado.vistas} ${estado.vistas === 1 ? 'vista' : 'vistas'} · ${(estado.clics?.agente || 0) + (estado.clics?.asesor || 0)} clics` : 'Sin guardar todavía'}
+              {id ? `Ref. ${inv.codigo} · ${estado.vistas} ${estado.vistas === 1 ? 'vista' : 'vistas'}` : 'Sin guardar todavía'}
             </p>
           </div>
           <button onClick={cerrar} aria-label="Cerrar" className="p-1.5 text-tertiary hover:text-primary"><X size={20} /></button>
@@ -308,6 +313,9 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, cerrar }) {
               <Campo etiqueta="Tu WhatsApp (botón «Hablar con…»)">
                 <input className="input" value={inv.ctas?.asesor || ''} onChange={campo('ctas.asesor')} />
               </Campo>
+              <Campo etiqueta="Video (botón «Véalo en 20 segundos»)" ayuda="El enlace al video. Sin enlace, el botón no sale. Se recuerda para todas.">
+                <input className="input" value={inv.video || ''} onChange={campo('video')} placeholder="https://…" />
+              </Campo>
             </Bloque>
 
             <Bloque titulo="6. Tu tarjeta">
@@ -336,7 +344,7 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, cerrar }) {
           {/* Vista previa */}
           <div className="min-h-0 overflow-y-auto bg-[#f5f5f7] p-4 md:p-8">
             <div className="mx-auto max-w-[820px] overflow-hidden rounded-3xl shadow-[0_8px_40px_rgba(0,0,0,0.08)]">
-              <InvitacionDoc inv={inv} onCta={(tipo, url) => window.open(url, '_blank', 'noopener')} />
+              <InvitacionDoc inv={inv} />
             </div>
           </div>
         </div>
