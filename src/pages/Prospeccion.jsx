@@ -6,7 +6,7 @@
  * con su motivo. Nada de aquí toca un embudo hasta que alguien aprieta «Pasar a
  * embudo». Ver src/lib/prospeccion.js.
  */
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import toast from 'react-hot-toast'
 import { Plus, Upload, Search, Users, CheckCircle2, Clock, XCircle, ArrowRightCircle, X, Download, ExternalLink, AlertTriangle, Mail, Copy, Calculator, Trash2 } from 'lucide-react'
@@ -42,6 +42,9 @@ export default function Prospeccion() {
   const { lista, error } = useProspectos(orgId)
   const ajustes = useAjustesProspeccion(orgId)
   const responsables = ajustes.responsables
+  // El mínimo de ingreso se configura en «Ajustes»; sin configurar, el del
+  // objetivo del equipo.
+  const umbral = ajustes.umbralIngreso || UMBRAL_INGRESO
   const especialidades = todasLasEspecialidades(ajustes.especialidades)
   const nombreEsp = (id) => especialidades.find(e => e.id === id)?.nombre || '—'
   /* Las ciudades que el equipo ya escribió, por estado: aparecen como
@@ -61,6 +64,7 @@ export default function Prospeccion() {
   const [abierto, setAbierto] = useState(null) // prospecto | 'nuevo'
   const [importando, setImportando] = useState(false)
   const [configurando, setConfigurando] = useState(false)
+  const [invitar, setInvitar] = useState(null)
 
   const nombreDe = (uid) => members.find(m => m.id === uid)?.name || (uid ? 'Alguien que ya no está' : 'Sin responsable')
 
@@ -106,7 +110,7 @@ export default function Prospeccion() {
         </div>
         <div className="flex flex-wrap gap-2">
           <button onClick={() => setConfigurando(true)} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn border border-border text-[13px] font-semibold hover:bg-surface-2">
-            <Users size={15} /> Responsables
+            <Users size={15} /> Ajustes
           </button>
           <button onClick={() => setImportando(true)} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn border border-border text-[13px] font-semibold hover:bg-surface-2">
             <Upload size={15} /> Importar
@@ -174,7 +178,7 @@ export default function Prospeccion() {
         <table className="w-full text-[13px]">
           <thead>
             <tr className="text-left text-[11.5px] text-secondary border-b border-border">
-              {['Médico', 'Especialidad', 'Ciudad', 'Cédula', 'Ingreso estimado', 'Revisión', 'Responsable', ''].map(h => <th key={h} className="px-3 py-2.5 font-semibold">{h}</th>)}
+              {['Médico', 'Especialidad', 'Ciudad', 'Cédula', 'Ingreso estimado', 'Revisión', 'Responsable', 'Invitación'].map(h => <th key={h} className="px-3 py-2.5 font-semibold">{h}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -193,13 +197,19 @@ export default function Prospeccion() {
                 <td className="px-3 py-2.5 text-secondary whitespace-nowrap">
                   {p.cedula || '—'}{p.cedula && (p.cedulaValidada ? <CheckCircle2 size={13} className="inline ml-1 text-green-600" aria-label="Validada en la SEP" /> : <Clock size={13} className="inline ml-1 text-amber-600" aria-label="Sin validar" />)}
                 </td>
-                <td className={clsx('px-3 py-2.5 whitespace-nowrap', Number(p.ingresoMensual) >= UMBRAL_INGRESO ? 'text-green-700 font-semibold' : 'text-secondary')}>{pesos(p.ingresoMensual)}</td>
+                <td className={clsx('px-3 py-2.5 whitespace-nowrap', Number(p.ingresoMensual) >= umbral ? 'text-green-700 font-semibold' : 'text-secondary')}>{pesos(p.ingresoMensual)}</td>
                 <td className="px-3 py-2.5">
                   <span className={clsx('inline-block border rounded-full px-2 py-0.5 text-[11.5px] font-semibold', tonoDe(p.revision))}>{nombreRevision(p.revision)}</span>
                   {p.leadId && <span className="ml-1.5 text-[11px] text-accent-blue font-semibold">en embudo</span>}
                 </td>
                 <td className="px-3 py-2.5 text-secondary whitespace-nowrap">{nombreDe(p.responsable)}</td>
-                <td className="px-3 py-2.5 text-right text-tertiary">›</td>
+                <td className="px-3 py-2.5" onClick={e => e.stopPropagation()}>
+                  {/* La invitación no depende de la revisión ni del mínimo de
+                      ingreso: hay excepciones, y la decisión es de quien vende. */}
+                  <button onClick={() => setInvitar(p)} className="inline-flex items-center gap-1 rounded-btn border border-border px-2.5 py-1 text-[12px] font-semibold text-secondary hover:text-primary hover:bg-surface-2">
+                    <Mail size={13} /> Armar
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -209,13 +219,17 @@ export default function Prospeccion() {
 
       {abierto && (
         <Ficha
+          key={abierto === 'nuevo' ? 'nuevo' : abierto.id}
           orgId={orgId} uid={user?.uid} members={members} ajustes={ajustes} especialidades={especialidades} ciudades={ciudades} embudos={embudos}
+          umbral={umbral}
           prospecto={abierto === 'nuevo' ? null : abierto}
+          reabrir={setAbierto}
           cerrar={() => setAbierto(null)}
         />
       )}
       {importando && <Importar orgId={orgId} uid={user?.uid} members={members} responsables={responsables} cerrar={() => setImportando(false)} />}
-      {configurando && <Responsables members={members} especialidades={especialidades} mapa={responsables} guardar={(r) => ajustes.guardar({ responsables: r })} cerrar={() => setConfigurando(false)} />}
+      {configurando && <Ajustes members={members} especialidades={especialidades} mapa={responsables} umbral={umbral} guardar={ajustes.guardar} cerrar={() => setConfigurando(false)} />}
+      {invitar && <EditorInvitacion orgId={orgId} uid={user?.uid} prospecto={{ ...invitar, especialidadNombre: nombreEsp(invitar.especialidad) }} cerrar={() => setInvitar(null)} />}
     </div>
   )
 }
@@ -246,7 +260,7 @@ function Campo({ etiqueta, ayuda, children, ancho }) {
   )
 }
 
-function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos, prospecto, cerrar }) {
+function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos, umbral, prospecto, reabrir, cerrar }) {
   const responsables = ajustes.responsables
   const nuevo = !prospecto
   const [p, setP] = useState(() => prospecto
@@ -258,6 +272,10 @@ function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos
       }
     : { ...PROSPECTO_VACIO, responsable: responsables[PROSPECTO_VACIO.especialidad] || uid || '' })
   const [calculando, setCalculando] = useState(false)
+  // El catálogo de municipios pesa 45 KB: se carga al abrir la ficha.
+  const [municipios, setMunicipios] = useState({})
+  useEffect(() => { import('@/lib/municipiosMX').then(m => setMunicipios(m.default)).catch(() => {}) }, [])
+  const sugerenciasCiudad = [...new Set([...(ciudades[p.estado] || []), ...(municipios[p.estado] || [])])]
   const nombreEsp = (id) => especialidades.find(e => e.id === id)?.nombre || '—'
 
   /* El «+» de la lista: agrega una especialidad para todo el equipo y la deja
@@ -309,9 +327,15 @@ function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos
     setGuardando(true)
     try {
       const { id, leadId, pipelineId, pasadoEn, pasadoPor, ...datos } = p
-      if (nuevo) await crearProspecto(orgId, datos, uid)
-      else await actualizarProspecto(orgId, prospecto.id, datos)
-      toast.success(nuevo ? 'Médico registrado' : 'Ficha guardada')
+      if (nuevo) {
+        const nuevoId = await crearProspecto(orgId, datos, uid)
+        toast.success('Médico registrado. Ya puedes armar su invitación.')
+        // Se queda abierta, ya como ficha guardada, con la invitación a la mano.
+        reabrir({ ...datos, id: nuevoId })
+        return
+      }
+      await actualizarProspecto(orgId, prospecto.id, datos)
+      toast.success('Ficha guardada')
       cerrar()
     } catch (e) {
       toast.error(e instanceof Repetido ? e.message : `No se pudo guardar: ${e.message}`)
@@ -362,9 +386,9 @@ function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos
               {ESTADOS_MX.map(e => <option key={e} value={e}>{e}</option>)}
             </select>
           </Campo>
-          <Campo etiqueta="Ciudad o municipio" ayuda={(ciudades[p.estado] || []).length ? 'Sugiere las que el equipo ya registró en ese estado.' : undefined}>
-            <Entrada valor={p.ciudad} cambiar={set('ciudad')} lista="ciudades-del-estado" />
-            <datalist id="ciudades-del-estado">{(ciudades[p.estado] || []).map(c => <option key={c} value={c} />)}</datalist>
+          <Campo etiqueta="Ciudad o municipio" ayuda={p.estado ? `Escribe y elige de los ${(municipios[p.estado] || []).length || ''} municipios de ${p.estado}, o escribe la ciudad si no es cabecera.` : 'Elige primero el estado.'}>
+            <Entrada valor={p.ciudad} cambiar={set('ciudad')} lista="ciudades-del-estado" placeholder={p.estado ? 'Empieza a escribir…' : ''} />
+            <datalist id="ciudades-del-estado">{sugerenciasCiudad.map(c => <option key={c} value={c} />)}</datalist>
           </Campo>
           <Campo etiqueta="Cédula profesional" ayuda="La llave de la base: no se puede registrar dos veces la misma.">
             <Entrada valor={p.cedula} cambiar={set('cedula')} placeholder="7 u 8 dígitos" numerico />
@@ -393,7 +417,7 @@ function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos
 
         <section className="space-y-3">
           <div className="grid gap-3 md:grid-cols-2">
-            <Campo etiqueta="Ingreso mensual estimado (MXN)" ayuda={`El filtro del equipo: ${pesos(UMBRAL_INGRESO)} al mes.`}>
+            <Campo etiqueta="Ingreso mensual estimado (MXN)" ayuda={`El mínimo del equipo: ${pesos(umbral)} al mes. No bloquea nada: es una referencia.`}>
               <div className="flex gap-1.5">
                 <div className="flex-1"><Entrada valor={p.ingresoMensual} cambiar={v => set('ingresoMensual')(String(v?.target ? v.target.value : v).replace(/[^\d]/g, ''))} numerico /></div>
                 <button type="button" onClick={() => setCalculando(c => !c)}
@@ -406,7 +430,7 @@ function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos
           </div>
           {calculando && (
             <Calculadora
-              inicial={p.calculo} especialidad={p.especialidad} nombreEsp={nombreEsp}
+              inicial={p.calculo} especialidad={p.especialidad} nombreEsp={nombreEsp} umbral={umbral}
               referencia={ajustes.referencias?.[p.especialidad]}
               guardarReferencia={(r) => ajustes.guardar({ referencias: { ...(ajustes.referencias || {}), [p.especialidad]: r } }).then(() => toast.success(`Referencias de ${nombreEsp(p.especialidad)} guardadas para el equipo`))}
               usar={(calculo, r) => { setP(x => ({ ...x, calculo, ingresoMensual: String(r.total), ingresoComo: r.texto })); setCalculando(false) }}
@@ -443,6 +467,11 @@ function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos
           <Campo etiqueta="Notas" ancho="md:col-span-2"><textarea className="input min-h-[64px]" value={p.notas} onChange={set('notas')} /></Campo>
         </section>
 
+        {nuevo && (
+          <p className="rounded-card border border-dashed border-border px-4 py-3 text-[12.5px] text-tertiary">
+            Al registrarlo se queda abierto y aparece aquí el botón para armar su invitación.
+          </p>
+        )}
         {!nuevo && (
           <section className="rounded-card border border-border px-4 py-3 flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -537,7 +566,7 @@ function Filas({ titulo, ayuda, filas, cambiar, conDonde }) {
  * idea es que el equipo aprenda a estimar con precisión, no que adivine. Las
  * referencias por especialidad se cargan con un botón y se guardan con otro:
  * así la base de la industria se arma sola, ficha por ficha. */
-function Calculadora({ inicial, especialidad, nombreEsp, referencia, guardarReferencia, usar }) {
+function Calculadora({ inicial, especialidad, nombreEsp, umbral, referencia, guardarReferencia, usar }) {
   const [c, setC] = useState(() => ({ ...CALCULO_VACIO, ...(inicial || {}) }))
   const r = calcularIngreso(c)
   const set = (k) => (e) => setC(x => ({ ...x, [k]: e.target.value.replace(/[^\d.]/g, '') }))
@@ -587,8 +616,8 @@ function Calculadora({ inicial, especialidad, nombreEsp, referencia, guardarRefe
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
         <div>
           <p className="text-[11.5px] text-secondary">Ingreso mensual estimado</p>
-          <p className={clsx('font-display text-[24px] font-extrabold leading-tight', r.total >= UMBRAL_INGRESO ? 'text-green-700' : 'text-primary')}>{pesos(r.total)}</p>
-          <p className="text-[11px] text-tertiary">{r.total >= UMBRAL_INGRESO ? 'Pasa el filtro del equipo.' : `Debajo del filtro de ${pesos(UMBRAL_INGRESO)}.`}</p>
+          <p className={clsx('font-display text-[24px] font-extrabold leading-tight', r.total >= umbral ? 'text-green-700' : 'text-primary')}>{pesos(r.total)}</p>
+          <p className="text-[11px] text-tertiary">{r.total >= umbral ? 'Pasa el mínimo del equipo.' : `Debajo del mínimo de ${pesos(umbral)}. Se puede trabajar igual si hay razón.`}</p>
         </div>
         <button type="button" disabled={!r.total} onClick={() => usar(c, r)} className="px-4 py-2 rounded-btn bg-primary text-white text-[13px] font-bold disabled:opacity-40">
           Usar este cálculo
@@ -628,12 +657,17 @@ function Fuentes({ p, setP }) {
 
 /* ── Responsables por especialidad ─────────────────────────────────────── */
 
-function Responsables({ members, especialidades, mapa, guardar, cerrar }) {
+function Ajustes({ members, especialidades, mapa, umbral, guardar, cerrar }) {
   const [m, setM] = useState({ ...mapa })
+  const [minimo, setMinimo] = useState(String(umbral || ''))
   return (
-    <Modal titulo="Responsables por especialidad" cerrar={cerrar} ancho="max-w-lg">
+    <Modal titulo="Ajustes de la prospección" cerrar={cerrar} ancho="max-w-lg">
       <div className="p-5 space-y-3">
-        <p className="text-[12.5px] text-secondary">Cada alta nueva se le asigna sola a la persona de su especialidad. Se puede cambiar en cada ficha.</p>
+        <Campo etiqueta="Ingreso mensual mínimo para prospectar (MXN)" ayuda="Es la referencia que marca en verde a quien la pasa. No impide aceptar, pasar a embudo ni armar la invitación.">
+          <input className="input" inputMode="numeric" value={minimo} onChange={e => setMinimo(e.target.value.replace(/[^\d]/g, ''))} />
+        </Campo>
+        <p className="pt-2 text-[12px] font-semibold text-secondary">Responsables por especialidad</p>
+        <p className="text-[12.5px] text-secondary -mt-2">Cada alta nueva se le asigna sola a la persona de su especialidad. Se puede cambiar en cada ficha.</p>
         {especialidades.filter(e => e.id !== 'otra').map(e => (
           <Campo key={e.id} etiqueta={e.nombre}>
             <select className="input" value={m[e.id] || ''} onChange={ev => setM(x => ({ ...x, [e.id]: ev.target.value }))}>
@@ -645,7 +679,7 @@ function Responsables({ members, especialidades, mapa, guardar, cerrar }) {
       </div>
       <div className="flex justify-end gap-2 px-5 py-3.5 border-t border-border">
         <button onClick={cerrar} className="px-3.5 py-2 rounded-btn border border-border text-[13px] font-semibold">Cancelar</button>
-        <button onClick={async () => { await guardar(m); toast.success('Responsables guardados'); cerrar() }} className="px-4 py-2 rounded-btn bg-primary text-white text-[13px] font-bold">Guardar</button>
+        <button onClick={async () => { await guardar({ responsables: m, ...(Number(minimo) ? { umbralIngreso: Number(minimo) } : {}) }); toast.success('Ajustes guardados'); cerrar() }} className="px-4 py-2 rounded-btn bg-primary text-white text-[13px] font-bold">Guardar</button>
       </div>
     </Modal>
   )

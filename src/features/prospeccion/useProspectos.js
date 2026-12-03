@@ -29,12 +29,12 @@ export function useProspectos(orgId) {
  *  - referencias: los números de partida de la calculadora por especialidad,
  *    que con el tiempo se vuelven la base de datos de la industria. */
 export function useAjustesProspeccion(orgId) {
-  const [ajustes, setAjustes] = useState({ responsables: {}, especialidades: [], referencias: {} })
+  const [ajustes, setAjustes] = useState({ responsables: {}, especialidades: [], referencias: {}, umbralIngreso: null })
   useEffect(() => {
     if (!orgId) return
     return onSnapshot(doc(db, 'organizations', orgId, 'settings', 'prospeccion'), s => {
       const d = s.data() || {}
-      setAjustes({ responsables: d.responsables || {}, especialidades: d.especialidades || [], referencias: d.referencias || {} })
+      setAjustes({ responsables: d.responsables || {}, especialidades: d.especialidades || [], referencias: d.referencias || {}, umbralIngreso: Number(d.umbralIngreso) || null })
     }, () => {})
   }, [orgId])
   const guardar = (cambio) => setDoc(doc(db, 'organizations', orgId, 'settings', 'prospeccion'), cambio, { merge: true })
