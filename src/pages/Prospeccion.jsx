@@ -18,7 +18,8 @@ import Perfil from '@/features/prospeccion/Perfil'
 import Atencion from '@/features/prospeccion/Atencion'
 import FotoMedico from '@/features/prospeccion/FotoMedico'
 import { atencionDe, duracion, nivelNecesidad } from '@/lib/atencion'
-import { FINAL_DEL_PROMPT, filasDe, esDeSep, completar, fichaDe, leerPegado } from '@/lib/pegarMedicos'
+import { PROMPT_DOCTORALIA, promptSep, sinCedula } from '@/lib/promptsProspeccion'
+import { filasDe, esDeSep, completar, fichaDe, leerPegado } from '@/lib/pegarMedicos'
 import { interesDe } from '@/lib/interes'
 import { alTocarFondo } from '@/lib/alTocarFondo'
 import { useAuthStore } from '@/store/authStore'
@@ -868,19 +869,30 @@ function Importar({ orgId, lista, uid, members, especialidades, responsables, ce
   }
 
   const listo = avance && avance.hechos === pendientes.length
+  const porConsultar = sinCedula(lista, uid)
+  const copiar = (texto) => navigator.clipboard.writeText(texto).then(() => toast.success('Copiado. Pégalo en la extensión de Claude.'))
+  const botonCopiar = 'inline-flex items-center gap-1.5 rounded-btn border border-border bg-surface px-3 py-2 text-[13px] font-semibold disabled:opacity-40'
+  const copiarSep = (
+    <button onClick={() => copiar(promptSep(porConsultar, especialidades))} disabled={!porConsultar.length} className={botonCopiar}>
+      <Copy size={14} /> Prompt de cédulas{porConsultar.length > 0 && ` (${porConsultar.length})`}
+    </button>
+  )
 
   return (
     <Modal titulo="Importar médicos" cerrar={cerrar} ancho="max-w-2xl">
       <div className="p-5 space-y-4 text-[13px]">
         {!filas && (
           <>
-            <p className="text-secondary">Pega la tabla que entrega Claude: la de Doctoralia registra a los médicos y la de la SEP les pone sus cédulas. Si alguien ya está en la base, solo se llena lo que le falta.</p>
+            <div className="rounded-card bg-surface-2 px-3.5 py-3 space-y-2.5">
+              <p className="text-[12.5px] text-secondary">Abre tu búsqueda en Doctoralia, copia el prompt y pégalo en la extensión de Claude. Después haz lo mismo en la página de la SEP: el de cédulas ya lleva los nombres.</p>
+              <div className="flex flex-wrap gap-2">
+                <button onClick={() => copiar(PROMPT_DOCTORALIA)} className={botonCopiar}><Copy size={14} /> Prompt de Doctoralia</button>
+                {copiarSep}
+              </div>
+            </div>
+            <p className="text-secondary">Pega aquí la tabla que te entregue cada uno. Si alguien ya está en la base, solo se llena lo que le falta.</p>
             <textarea className="input min-h-[150px] font-mono text-[12px]" placeholder="Pega aquí la tabla" aria-label="Pega aquí la tabla" autoFocus
               onPaste={e => { e.preventDefault(); pegar(e.clipboardData.getData('text/plain')) }} />
-            <div className="rounded-card bg-surface-2 px-3.5 py-3 flex flex-wrap items-center justify-between gap-3">
-              <p className="flex-1 min-w-[240px] text-[12.5px] text-secondary">Agrega este texto al final del prompt de Doctoralia para que la tabla salga completa. El de la SEP se queda igual.</p>
-              <button onClick={() => navigator.clipboard.writeText(FINAL_DEL_PROMPT).then(() => toast.success('Copiado'))} className="inline-flex items-center gap-1.5 rounded-btn border border-border bg-surface px-3 py-2 text-[13px] font-semibold"><Copy size={14} /> Copiar el texto</button>
-            </div>
             <div className="flex flex-wrap items-center gap-4 text-[12.5px] font-semibold text-accent-blue">
               <label className="inline-flex items-center gap-1.5 cursor-pointer"><Upload size={14} /> Subir un archivo CSV
                 <input type="file" accept=".csv,text/csv" className="hidden" onChange={e => e.target.files[0] && leer(e.target.files[0])} />
@@ -914,6 +926,7 @@ function Importar({ orgId, lista, uid, members, especialidades, responsables, ce
           <div className="rounded-card border border-border p-3 space-y-1">
             <p>{listo ? 'Terminado.' : `Guardando ${avance.hechos} de ${pendientes.length}…`}</p>
             <p><b className="text-green-700">{avance.creados}</b> registrados · <b className="text-green-700">{avance.completados}</b> completados · <b className="text-red-700">{avance.errores.length}</b> con error</p>
+            {listo && avance.creados > 0 && porConsultar.length > 0 && <div className="pt-2">{copiarSep}</div>}
             {listo && avance.errores.length > 0 && (
               <ul className="mt-2 max-h-48 overflow-y-auto text-[12px] text-secondary list-disc pl-5">{avance.errores.map((t, i) => <li key={i}>{t}</li>)}</ul>
             )}

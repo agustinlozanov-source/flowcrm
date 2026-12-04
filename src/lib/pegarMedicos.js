@@ -1,41 +1,12 @@
 /* Meter médicos pegando lo que entrega Claude.
  *
- * El equipo investiga con dos prompts (Doctoralia y la SEP) y cada uno termina
+ * El equipo investiga con dos prompts (promptsProspeccion.js) y cada uno termina
  * en una tabla. Antes se capturaba a mano; aquí se pega tal cual. Las dos caben
  * en el mismo cuadro: la primera crea las fichas y la segunda las completa con
  * sus cédulas. Nada que ya esté escrito en una ficha se reemplaza.
  */
 import { COLUMNAS_PROSPECTOS, ESTADOS_MX, SENALES, claveNombre, faltantes, calcularIngreso, ocupacionDe, sepDe } from './prospeccion.js'
 import { normalizar, partirCSV } from './csv.js'
-
-/* Lo que se agrega al final del prompt de Doctoralia. El de la SEP se pega sin
- * cambiarle nada: sus columnas están en `OTROS_NOMBRES`. */
-const PEDIDAS = [
-  ['nombre', 'nombre completo, sin Dr. ni Dra.'],
-  ['tratamiento', 'Dr. o Dra.'],
-  ['especialidad', 'su especialidad'],
-  ['estado', 'estado de la República'],
-  ['ciudad', 'ciudad o municipio'],
-  ['atiende', 'clínica, hospital o consultorio donde atiende'],
-  ['telefono', 'teléfono publicado, a 10 dígitos'],
-  ['doctoralia', 'enlace a su perfil'],
-  ['precio_consulta', 'precio de la primera consulta, solo el número'],
-  ['horas_semana', 'horas de consulta por semana según su horario, solo el número'],
-  ['minutos_cita', 'minutos por cita, solo el número'],
-  ['cupos_libres', 'citas disponibles en los próximos 7 días, solo el número'],
-  ['servicios', `alto si ofrece cirugías o tratamientos de $20,000 o más, medio si ofrece procedimientos menores, bajo si solo da consulta`],
-  ['notas', 'en una frase, por qué quedó entre los 8'],
-]
-export const FINAL_DEL_PROMPT = [
-  '## ENTREGABLE',
-  'Abre la ficha de cada uno de los 8 perfiles seleccionados y completa sus datos. Al terminar, entrega una sola tabla dentro de un bloque de código, con una fila por médico y las columnas separadas por |. Usa exactamente estos encabezados:',
-  '',
-  `| ${PEDIDAS.map(x => x[0]).join(' | ')} |`,
-  '',
-  ...PEDIDAS.map(([k, t]) => `- ${k}: ${t}`),
-  '',
-  'Si un dato no está publicado, deja la celda vacía. No inventes ni estimes datos.',
-].join('\n')
 
 const OTROS_NOMBRES = {
   medico: 'nombre', doctor: 'nombre', nombre_del_medico: 'nombre',

@@ -125,7 +125,8 @@ export function faltantes(p) {
   const f = []
   if (!String(p.nombre || '').trim()) f.push('nombre')
   if (!cedulaValida(p.cedula)) f.push('cédula')
-  else if (!p.cedulaValidada) f.push(p.sep === 'parcial' ? 'confirmar su especialidad en la SEP' : 'validar la cédula en la SEP')
+  // En medicina estética basta la de Medicina: muchos no tienen especialidad.
+  else if (!p.cedulaValidada && !(p.especialidad === 'estetica' && p.sep === 'parcial')) f.push(p.sep === 'parcial' ? 'confirmar su especialidad en la SEP' : 'validar la cédula en la SEP')
   if (!String(p.ciudad || '').trim()) f.push('ciudad')
   if (!claveTelefono(p.telefono) && !claveTelefono(p.whatsapp) && !String(p.email || '').trim() && !claveTelefono(p.telefonoClinica)) f.push('un medio de contacto')
   // Las fichas de antes del rate traen su ingreso estimado: con eso basta.
