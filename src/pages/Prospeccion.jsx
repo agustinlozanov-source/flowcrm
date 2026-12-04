@@ -18,7 +18,7 @@ import Perfil from '@/features/prospeccion/Perfil'
 import Atencion from '@/features/prospeccion/Atencion'
 import FotoMedico from '@/features/prospeccion/FotoMedico'
 import { atencionDe, duracion, nivelNecesidad } from '@/lib/atencion'
-import { FINAL_DEL_PROMPT, claveColumna, completar, fichaDe, leerPegado } from '@/lib/pegarMedicos'
+import { FINAL_DEL_PROMPT, filasDe, esDeSep, completar, fichaDe, leerPegado } from '@/lib/pegarMedicos'
 import { interesDe } from '@/lib/interes'
 import { alTocarFondo } from '@/lib/alTocarFondo'
 import { useAuthStore } from '@/store/authStore'
@@ -796,33 +796,23 @@ function Importar({ orgId, lista, uid, members, especialidades, responsables, ce
   ]]))
 
   /* Cada fila, contra lo que ya hay: el que existe se completa y el que no, entra. */
-  const revisar = (leidas, pegadas) => {
+  const revisar = (leidas) => {
     const vistos = new Set()
     setFilas(leidas.map(fila => {
       const r = filaAProspecto(fila, members, especialidades)
       if (r.problemas.length) return r
-      // La tabla de la SEP no trae especialidad: solo sirve para completar.
-      const soloCedulas = pegadas && !('especialidad' in fila)
+      const soloCedulas = esDeSep(fila)
       const ya = fichaDe(lista, r.p, soloCedulas)
-      if (!ya) return soloCedulas ? { ...r, problemas: ['no está en la base; pega primero la tabla de Doctoralia'] } : r
+      if (!ya) return soloCedulas ? { ...r, problemas: ['no está en la base; importa primero la tabla de Doctoralia'] } : r
       if (vistos.has(ya.id)) return { ...r, problemas: [`otra fila ya completa a ${ya.nombre}`] }
       vistos.add(ya.id)
       return { ...r, ya, ...completar(ya, r.p) }
     }))
   }
 
-  const pegar = (texto) => {
-    if (!texto.trim()) return
-    const leidas = leerPegado(texto)
-    if (!leidas.length) return toast.error('No encontré una tabla con la columna «nombre» o «médico»')
-    revisar(leidas, true)
-  }
-
-  const leer = async (archivo) => {
-    const [enc, ...resto] = partirCSV(await archivo.text())
-    const claves = (enc || []).map(claveColumna)
-    revisar(resto.map(f => Object.fromEntries(claves.map((k, i) => [k, f[i]]))))
-  }
+  const abrir = (leidas) => leidas.length ? revisar(leidas) : toast.error('No encontré la columna con el nombre del médico. Copia la tabla completa, con sus encabezados.')
+  const pegar = (texto) => { if (texto.trim()) abrir(leerPegado(texto)) }
+  const leer = async (archivo) => abrir(filasDe(partirCSV(await archivo.text())))
 
   const pendientes = (filas || []).filter(f => !f.problemas.length && (!f.ya || f.que.length))
 

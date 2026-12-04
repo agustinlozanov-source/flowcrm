@@ -5,7 +5,7 @@
  * en el mismo cuadro: la primera crea las fichas y la segunda las completa con
  * sus cédulas. Nada que ya esté escrito en una ficha se reemplaza.
  */
-import { COLUMNAS_PROSPECTOS, ESTADOS_MX, SENALES, claveNombre, faltantes, calcularIngreso, ocupacionDe } from './prospeccion.js'
+import { COLUMNAS_PROSPECTOS, ESTADOS_MX, SENALES, claveNombre, faltantes, calcularIngreso, ocupacionDe, sepDe } from './prospeccion.js'
 import { normalizar, partirCSV } from './csv.js'
 
 /* Lo que se agrega al final del prompt de Doctoralia. El de la SEP se pega sin
@@ -44,9 +44,25 @@ const OTROS_NOMBRES = {
   estado_de_verificacion: 'sep', observaciones: 'notas', institucion: 'institucion',
 }
 
-export function claveColumna(titulo) {
+function claveColumna(titulo) {
   const n = normalizar(String(titulo).replace(/[*_`]{2,}|[*`]/g, '')).replace(/\s+/g, '_')
-  return COLUMNAS_PROSPECTOS.find(([k, t]) => k === n || normalizar(t).replace(/\s+/g, '_') === n)?.[0] || OTROS_NOMBRES[n] || n
+  const exacta = COLUMNAS_PROSPECTOS.find(([k, t]) => k === n || normalizar(t).replace(/\s+/g, '_') === n)?.[0] || OTROS_NOMBRES[n]
+  if (exacta) return exacta
+  // Claude no siempre titula igual: «Cédula (Medicina)», «No. de cédula»…
+  if (/^(no\.?_|num\w*\.?_|numero_)?(de_)?cedula/.test(n) && n.length < 45 && !/valid|verific|estado|estatus|fecha|ano|localizad|encontrad/.test(n)) return n.includes('especiali') ? 'cedula_especialidad' : 'cedula'
+  if (/^(estado|estatus|status|resultado)_.*(verific|valid|sep)|^(estatus|status|resultado|verificacion|validacion)$/.test(n)) return 'sep'
+  return n
+}
+
+/* Los encabezados de la tabla. Si trae cédulas y ninguna columna se llama
+ * «nombre» ni «médico», el nombre es la primera que no se reconoce
+ * («Nombre registrado en SEP», «Especialista»…). */
+function encabezados(celdas, buscarNombre) {
+  const k = celdas.map(claveColumna)
+  if (k.includes('nombre') || !buscarNombre || !k.some(c => c === 'cedula' || c === 'cedula_especialidad')) return k
+  const i = k.findIndex(c => c.length > 3 && !/^(num|folio|fecha)/.test(c) && !COLUMNAS_PROSPECTOS.some(x => x[0] === c))
+  if (i >= 0) k[i] = 'nombre'
+  return k
 }
 
 const VACIO = /^(-+|—|–|n\/?a|no (disponible|identificad[oa]|publicad[oa]|localizad[oa]|encontrad[oa]|aplica|visible)s?|sin datos?)\.?$/i
@@ -63,23 +79,38 @@ export function leerPegado(texto) {
   const partir = lineas.some(l => (l.match(/\|/g) || []).length >= 2)
     ? lineas.filter(l => l.includes('|')).map(l => l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/))
     : lineas.some(l => l.includes('\t')) ? lineas.filter(l => l.includes('\t')).map(l => l.split('\t')) : partirCSV(texto)
+  return filasDe(partir)
+}
+
+/** Las celdas ya partidas (de lo pegado o de un CSV) → filas con sus claves. */
+export function filasDe(tabla) {
   const filas = []
   let claves = null
-  for (const celdas of partir) {
+  for (const celdas of tabla) {
     if (celdas.every(c => /^\s*:?-*:?\s*$/.test(c))) continue
-    const k = celdas.map(claveColumna)
+    const k = encabezados(celdas, !claves)
     if (k.includes('nombre')) { claves = k; continue }
     // Una tabla que no trae médicos (el resumen del final) se ignora.
     if (!claves || celdas.length < claves.length / 2) continue
-    const f = Object.fromEntries(claves.map((c, i) => [c, limpiar(celdas[i])]))
-    if (!f.nombre) continue
-    for (const c of ['cedula', 'cedula_especialidad']) if (f[c]) f[c] = f[c].replace(/(\d)[ ,.](?=\d)/g, '$1').match(/\d{7,8}/)?.[0] || ''
+    const f = {}
+    claves.forEach((c, i) => { f[c] = f[c] || limpiar(celdas[i]) })
+    // Los apellidos, si vienen en su propia columna.
+    f.nombre = [f.nombre, ...claves.filter(c => /^((primer|segundo)_)?apellidos?(_(paterno|materno))?$/.test(c)).map(c => f[c])].filter(Boolean).join(' ')
+    if (!f.nombre && !f.cedula) continue
+    for (const c of ['cedula', 'cedula_especialidad']) if (f[c]) f[c] = f[c].replace(/(\d)[ ,.](?=\d)/g, '$1').match(/\d{7,8}/)?.[0] || (/^\d+$/.test(f[c]) ? f[c] : '')
     if (f.institucion) f.notas = [f.notas, `Institución: ${f.institucion}`].filter(Boolean).join(' · ')
+    // «Estado» a veces es el de la verificación.
+    if (sepDe(f.estado)) { f.sep = f.sep || f.estado; delete f.estado }
     if (f.estado) f.estado = ESTADOS_MX.find(e => normalizar(e) === normalizar(f.estado)) || f.estado
     filas.push(f)
   }
   return filas
 }
+
+/** La tabla de la SEP: trae cédulas y nada de su consulta. Solo completa fichas. */
+export const esDeSep = (fila) => ['sep', 'cedula', 'cedula_especialidad'].some(k => k in fila)
+  && (!('especialidad' in fila) || 'sep' in fila)
+  && !['telefono', 'whatsapp', 'atiende', 'doctoralia', 'precio_consulta'].some(k => k in fila)
 
 /** La ficha que ya es de este médico, o null.
  *  - misma cédula: seguro;

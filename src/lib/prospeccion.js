@@ -114,7 +114,7 @@ export const SEP = [
   { id: 'por_confirmar', nombre: 'Por confirmar: hay homónimos' },
   { id: 'sin_resultado', nombre: 'Sin resultado' },
 ]
-const sepDe = (v) => {
+export const sepDe = (v) => {
   const t = normalizar(v)
   return t.includes('parcial') ? 'parcial' : t.includes('confirmar') ? 'por_confirmar' : t.startsWith('sin resultado') ? 'sin_resultado' : t.startsWith('verificad') ? 'verificado' : ''
 }
