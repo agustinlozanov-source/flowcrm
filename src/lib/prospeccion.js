@@ -71,11 +71,14 @@ export const claveTelefono = (t) => {
 export const PROSPECTO_VACIO = {
   tratamiento: '',        // Dr. o Dra.: la invitación va dirigida así
   nombre: '',
+  foto: '',               // sale en la portada de su invitación
   especialidad: 'cardiologia',
   estado: '',
   ciudad: '',
-  cedula: '',
-  cedulaValidada: false,
+  cedula: '',             // la de Medicina
+  cedulaEspecialidad: '',
+  sep: '',                // en qué quedó la consulta (ver SEP)
+  cedulaValidada: false,  // sale de `sep`: solo «Verificado» la valida
   atiende: '',            // clínica u hospital donde atiende
   telefono: '',           // contacto directo
   whatsapp: '',
@@ -90,6 +93,7 @@ export const PROSPECTO_VACIO = {
   ingresoComo: '',        // cómo se estimó (lo escribe la calculadora)
   calculo: null,          // los datos de la calculadora, para poder retomarla
   senales: {},            // { servicios, redes, google, consultorio }: 0, 1 o 2
+  atencion: null,         // la prueba de WhatsApp (ver src/lib/atencion.js)
   // Las fuentes, cada una en su lugar. Antes era un solo cuadro de texto y
   // terminaba siendo un montón de enlaces sin saber cuál respaldaba qué.
   fuenteSep: '',          // la consulta de la cédula en la SEP
@@ -102,13 +106,26 @@ export const PROSPECTO_VACIO = {
   notas: '',
 }
 
+/* En qué quedó la consulta en el Registro Nacional de Profesionistas. */
+export const SEP = [
+  { id: '', nombre: 'Sin consultar' },
+  { id: 'verificado', nombre: 'Verificado: Medicina y especialidad' },
+  { id: 'parcial', nombre: 'Parcial: falta la de especialidad' },
+  { id: 'por_confirmar', nombre: 'Por confirmar: hay homónimos' },
+  { id: 'sin_resultado', nombre: 'Sin resultado' },
+]
+const sepDe = (v) => {
+  const t = normalizar(v)
+  return t.includes('parcial') ? 'parcial' : t.includes('confirmar') ? 'por_confirmar' : t.startsWith('sin resultado') ? 'sin_resultado' : t.startsWith('verificad') ? 'verificado' : ''
+}
+
 /** Lo que falta para poder aceptar a alguien. Sale en la ficha para que el
  *  buscador sepa qué le queda por investigar. */
 export function faltantes(p) {
   const f = []
   if (!String(p.nombre || '').trim()) f.push('nombre')
   if (!cedulaValida(p.cedula)) f.push('cédula')
-  else if (!p.cedulaValidada) f.push('validar la cédula en la SEP')
+  else if (!p.cedulaValidada) f.push(p.sep === 'parcial' ? 'confirmar su especialidad en la SEP' : 'validar la cédula en la SEP')
   if (!String(p.ciudad || '').trim()) f.push('ciudad')
   if (!claveTelefono(p.telefono) && !claveTelefono(p.whatsapp) && !String(p.email || '').trim() && !claveTelefono(p.telefonoClinica)) f.push('un medio de contacto')
   // Las fichas de antes del rate traen su ingreso estimado: con eso basta.
@@ -289,6 +306,8 @@ export const COLUMNAS_PROSPECTOS = [
   ['cupos_libres', 'Cupos libres en 7 días'],
   ['ocupacion', 'Ocupación (%)'],
   ...SENALES.map(s => [s.id, `${s.nombre} (bajo/medio/alto)`]),
+  ['cedula_especialidad', 'Cédula de especialidad'],
+  ['sep', 'Resultado en la SEP'],
 ]
 const NIVELES = ['bajo', 'medio', 'alto']
 
@@ -299,6 +318,8 @@ export function prospectoAFila(p, { miembros = [], especialidades = [] } = {}) {
     ...p,
     especialidad: especialidades.find(e => e.id === p.especialidad)?.nombre || nombreEspecialidad(p.especialidad),
     cedula_validada: p.cedulaValidada ? 'sí' : 'no',
+    cedula_especialidad: p.cedulaEspecialidad,
+    sep: p.sep ? SEP.find(x => x.id === p.sep)?.nombre.split(':')[0] : '',
     telefono_clinica: p.telefonoClinica,
     ingreso_mensual: p.ingresoMensual,
     ingreso_como: p.ingresoComo,
@@ -335,6 +356,7 @@ export function filaAProspecto(fila, miembros = [], especialidades = []) {
   const v = (k) => String(fila[k] ?? '').trim()
   const revision = normalizar(v('revision'))
   const correoResp = v('responsable').toLowerCase()
+  const sep = sepDe(v('sep')) || (siNo(v('cedula_validada')) ? 'verificado' : '')
   const resp = correoResp ? miembros.find(m => String(m.email || '').toLowerCase() === correoResp) : null
   const p = {
     ...PROSPECTO_VACIO,
@@ -344,7 +366,9 @@ export function filaAProspecto(fila, miembros = [], especialidades = []) {
     estado: v('estado'),
     ciudad: v('ciudad'),
     cedula: limpiarCedula(v('cedula')),
-    cedulaValidada: siNo(v('cedula_validada')),
+    cedulaEspecialidad: limpiarCedula(v('cedula_especialidad')),
+    sep,
+    cedulaValidada: sep === 'verificado',
     atiende: v('atiende'),
     telefono: v('telefono'),
     whatsapp: v('whatsapp'),

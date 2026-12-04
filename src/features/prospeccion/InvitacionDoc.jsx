@@ -105,13 +105,18 @@ export default function InvitacionDoc({ inv, onEvento, rastreo, abrir }) {
               {inv.fecha || new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })}
             </p>
           </div>
-          <p className="mt-12 text-[17px] font-semibold text-white/80">Atención</p>
-          <h1 className="mt-1 text-[34px] sm:text-[46px] font-extrabold leading-[1.05] tracking-tight" style={TITULAR}>
-            {m.tratamiento && !/^dra?\.?\s/i.test(m.nombre || '') ? `${m.tratamiento} ` : ''}{m.nombre || 'Nombre del médico'}
-          </h1>
-          <p className="mt-3 text-[16px] text-white/80">
-            {[m.especialidadNombre || nombreEspecialidad(m.especialidad), m.atiende, [m.ciudad, m.estado].filter(Boolean).join(', ')].filter(x => x && x !== '—').join(' · ')}
-          </p>
+          <div className="mt-12 flex flex-col-reverse gap-6 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-[17px] font-semibold text-white/80">Atención</p>
+              <h1 className="mt-1 text-[34px] sm:text-[46px] font-extrabold leading-[1.05] tracking-tight" style={TITULAR}>
+                {m.tratamiento && !/^dra?\.?\s/i.test(m.nombre || '') ? `${m.tratamiento} ` : ''}{m.nombre || 'Nombre del médico'}
+              </h1>
+              <p className="mt-3 text-[16px] text-white/80">
+                {[m.especialidadNombre || nombreEspecialidad(m.especialidad), m.atiende, [m.ciudad, m.estado].filter(Boolean).join(', ')].filter(x => x && x !== '—').join(' · ')}
+              </p>
+            </div>
+            {m.foto && <img src={m.foto} alt="" className="size-32 sm:size-44 shrink-0 rounded-full object-cover" />}
+          </div>
           {(enlaces.video || enlaces.agente) && (
             <div className="mt-8 flex flex-col sm:flex-row gap-3">
               {enlaces.video && <a {...boton('video')} className={`${clase} bg-white text-[#070708]`}><Play size={18} /> Vea cómo funciona</a>}

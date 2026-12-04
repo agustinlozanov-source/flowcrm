@@ -12,6 +12,7 @@
  * El precio es opcional siempre: la invitación sirve de apertura y, cuando el
  * médico ya pidió algo concreto, también de cotización.
  */
+import { atencionDe } from './atencion.js'
 import { nombreEspecialidad, perfilDe } from './prospeccion.js'
 
 /* Lo que se puede encontrar al investigar un consultorio. Cada hallazgo
@@ -96,9 +97,21 @@ const llenar = (t, p) => String(t || '')
   .replace(/\{ciudad\}/g, p?.ciudad || 'su ciudad')
 
 export function gancho(id, p) {
-  const g = GANCHOS.find(x => x.id === id) || GANCHOS[0]
+  let g = GANCHOS.find(x => x.id === id) || GANCHOS[0]
+  // Con la prueba de WhatsApp hecha, se dice lo que de verdad pasó.
+  const a = g.id === 'respuesta_lenta' && atencionDe(p)
+  if (a?.lenta) {
+    g = {
+      ...g,
+      texto: `Le escribimos a su consultorio como lo haría un paciente y ${a.hecho}. Quien tiene prisa escribe a varios y agenda donde le contestan primero.`,
+      corto: `le escribí a su consultorio como paciente y ${a.hecho}`,
+    }
+  }
   return { id: g.id, titulo: llenar(g.titulo, p), texto: llenar(g.texto, p), corto: llenar(g.corto, p) }
 }
+
+/** Lo que la ficha ya comprobó y no hay que volver a marcar. */
+export const hallazgosDe = (p) => (atencionDe(p)?.lenta ? ['respuesta_lenta'] : [])
 
 /* El gancho sugerido.
  *
@@ -141,7 +154,9 @@ export function nuevoCodigo() {
 }
 
 export const soloDigitos = (t) => String(t || '').replace(/\D/g, '')
-export const waLink = (numero, texto) => `https://wa.me/${soloDigitos(numero)}${texto ? `?text=${encodeURIComponent(texto)}` : ''}`
+// Los teléfonos de México se capturan a 10 dígitos; WhatsApp pide el país.
+const conPais = (n) => (n.length === 10 ? `52${n}` : n)
+export const waLink = (numero, texto) => `https://wa.me/${conPais(soloDigitos(numero))}${texto ? `?text=${encodeURIComponent(texto)}` : ''}`
 
 /** El saludo: «Dr. Pérez» o «Dra. Pérez» si el nombre lo trae; si no, el
  *  nombre completo. */

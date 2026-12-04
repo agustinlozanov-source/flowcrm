@@ -15,19 +15,23 @@ import EstadoInvitacion from '@/features/prospeccion/EstadoInvitacion'
 import Interes from '@/features/prospeccion/Interes'
 import Campo from '@/features/prospeccion/Campo'
 import Perfil from '@/features/prospeccion/Perfil'
+import Atencion from '@/features/prospeccion/Atencion'
+import FotoMedico from '@/features/prospeccion/FotoMedico'
+import { atencionDe, duracion, nivelNecesidad } from '@/lib/atencion'
+import { FINAL_DEL_PROMPT, claveColumna, completar, fichaDe, leerPegado } from '@/lib/pegarMedicos'
 import { interesDe } from '@/lib/interes'
 import { alTocarFondo } from '@/lib/alTocarFondo'
 import { useAuthStore } from '@/store/authStore'
 import { useTeam } from '@/hooks/useTeam'
 import { partirCSV, armarCSV, descargarTexto, normalizar } from '@/lib/csv'
 import {
-  REVISION, ESTADOS_MX, PERFILES, PROSPECTO_VACIO, RATE_MINIMO, COLUMNAS_PROSPECTOS,
+  REVISION, ESTADOS_MX, PERFILES, PROSPECTO_VACIO, RATE_MINIMO, COLUMNAS_PROSPECTOS, SEP,
   nombreRevision, pideMotivo, faltantes, cedulaValida, filaAProspecto, prospectoAFila,
   todasLasEspecialidades, slugEspecialidad, etapaPara, perfilDe,
 } from '@/lib/prospeccion'
 import {
   useProspectos, useAjustesProspeccion, useEmbudos, useInvitaciones, buscarRepetidos, crearProspecto,
-  actualizarProspecto, asignarProspectos, pasarAEmbudo, Repetido,
+  actualizarProspecto, asignarProspectos, guardarEnFicha, guardarFoto, pasarAEmbudo, Repetido,
 } from '@/features/prospeccion/useProspectos'
 
 const TONO = {
@@ -96,7 +100,8 @@ export default function Prospeccion() {
       (!fPerfil || perfilDe(p).tipo === fPerfil) &&
       (!q || normalizar([p.nombre, p.cedula, p.ciudad, p.atiende].join(' ')).includes(q)))
     if (orden === 'recientes') return filtrados
-    const puntos = (p) => (orden === 'rate' ? perfilDe(p).rate : interesDe(invitaciones[p.id])?.puntos) ?? -1
+    // «Contactar primero»: los que pueden pagar y además atienden mal.
+    const puntos = (p) => (orden === 'interes' ? interesDe(invitaciones[p.id])?.puntos : orden === 'rate' ? perfilDe(p).rate : perfilDe(p).rate === null ? null : perfilDe(p).rate + (atencionDe(p)?.puntos || 0)) ?? -1
     return filtrados.sort((a, b) => puntos(b) - puntos(a))
   }, [lista, buscar, fEsp, fRev, fResp, fEstado, fPerfil, orden, invitaciones, activos])
 
@@ -140,8 +145,8 @@ export default function Prospeccion() {
   const exportar = () => {
     const filas = elegidos.length ? elegidos : visibles
     descargarTexto(`medicos-${new Date().toLocaleDateString('sv-SE')}.csv`, armarCSV(
-      [...COLUMNAS_PROSPECTOS.map(c => c[1]), 'Nombre del responsable', 'Rate', 'Perfil', 'Interés (0 a 100)'],
-      filas.map(p => [...prospectoAFila(p, { miembros: members, especialidades }), p.responsable ? nombreDe(p.responsable) : '', perfilDe(p).rate ?? '', PERFILES[perfilDe(p).tipo]?.nombre || '', interesDe(invitaciones[p.id])?.puntos ?? '']),
+      [...COLUMNAS_PROSPECTOS.map(c => c[1]), 'Nombre del responsable', 'Rate', 'Perfil', 'Nos necesita (0 a 100)', 'Interés (0 a 100)'],
+      filas.map(p => [...prospectoAFila(p, { miembros: members, especialidades }), p.responsable ? nombreDe(p.responsable) : '', perfilDe(p).rate ?? '', PERFILES[perfilDe(p).tipo]?.nombre || '', atencionDe(p)?.puntos ?? '', interesDe(invitaciones[p.id])?.puntos ?? '']),
     ))
   }
 
@@ -248,6 +253,7 @@ export default function Prospeccion() {
         </select>
         <select value={orden} onChange={e => setOrden(e.target.value)} className="input !w-auto text-[13px]" aria-label="Orden">
           <option value="recientes">Recientes primero</option>
+          <option value="contactar">Contactar primero</option>
           <option value="rate">Mejor rate primero</option>
           <option value="interes">Más interesados primero</option>
         </select>
@@ -311,8 +317,13 @@ export default function Prospeccion() {
                   <input type="checkbox" className="size-4 align-middle" aria-label={`Seleccionar a ${p.nombre}`} checked={marcados.has(p.id)} onChange={() => marcar(p.id)} />
                 </td>
                 <td className="px-4 py-3.5 min-w-[180px]">
-                  <div className="text-[14px] font-semibold text-primary">{p.nombre}</div>
-                  {p.atiende && <div className="mt-1 text-[12px] text-tertiary truncate max-w-[240px]" title={p.atiende}>{p.atiende}</div>}
+                  <div className="flex items-center gap-2.5">
+                    {p.foto && <img src={p.foto} alt="" className="size-9 shrink-0 rounded-full object-cover" />}
+                    <div className="min-w-0">
+                      <div className="text-[14px] font-semibold text-primary">{p.nombre}</div>
+                      {p.atiende && <div className="mt-1 text-[12px] text-tertiary truncate max-w-[240px]" title={p.atiende}>{p.atiende}</div>}
+                    </div>
+                  </div>
                 </td>
                 <td className="px-4 py-3.5">
                   <div className="text-primary whitespace-nowrap">{nombreEsp(p.especialidad)}</div>
@@ -363,7 +374,7 @@ export default function Prospeccion() {
           cerrar={() => setAbierto(null)}
         />
       )}
-      {importando && <Importar orgId={orgId} uid={user?.uid} members={members} especialidades={especialidades} responsables={responsables} cerrar={() => setImportando(false)} />}
+      {importando && <Importar orgId={orgId} lista={lista || []} uid={user?.uid} members={members} especialidades={especialidades} responsables={responsables} cerrar={() => setImportando(false)} />}
       {configurando && <Ajustes embudos={embudos} embudo={ajustes.embudo} members={members} especialidades={especialidades} mapa={responsables} minimo={minimo} guardar={ajustes.guardar} cerrar={() => setConfigurando(false)} />}
       {invitar && <EditorInvitacion orgId={orgId} uid={user?.uid} prospecto={{ ...invitar, especialidadNombre: nombreEsp(invitar.especialidad) }} cerrar={() => setInvitar(null)} />}
     </div>
@@ -372,10 +383,14 @@ export default function Prospeccion() {
 
 function Rate({ p, minimo }) {
   const r = perfilDe(p)
+  const a = atencionDe(p)
   return (
     <>
       <div className={clsx('text-[15px] font-bold', r.rate === null ? 'text-tertiary' : r.rate >= minimo ? 'text-green-700' : 'text-secondary')}>{r.rate ?? '—'}</div>
       <div className="mt-0.5 text-[12px] text-tertiary">{PERFILES[r.tipo]?.nombre || (Number(p.ingresoMensual) ? `${pesos(p.ingresoMensual)} al mes` : 'Sin perfil')}</div>
+      {a && <div className={clsx('mt-0.5 text-[12px]', a.puntos >= 60 ? 'font-semibold text-green-700' : 'text-tertiary')}>
+        {a.puntos !== null ? nivelNecesidad(a.puntos) : a.estado === 'esperando' ? `Esperando respuesta: ${duracion(a.minutos)}` : a.estado === 'por_confirmar' ? '¿Contestaron?' : 'Falta quién contestó'}
+      </div>}
     </>
   )
 }
@@ -402,6 +417,8 @@ function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos
   const [p, setP] = useState(() => prospecto
     ? {
         ...PROSPECTO_VACIO, ...prospecto, ingresoMensual: prospecto.ingresoMensual ?? '',
+        // Antes solo había una casilla de «validada».
+        sep: prospecto.sep || (prospecto.cedulaValidada ? 'verificado' : ''),
         // Las fichas de antes tenían todas las fuentes en un solo cuadro.
         fuentesOtras: prospecto.fuentesOtras?.length ? prospecto.fuentesOtras
           : String(prospecto.fuentes || '').split(/\s+/).filter(u => /^https?:\/\//i.test(u)).map(url => ({ etiqueta: '', url })),
@@ -451,12 +468,22 @@ function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos
     }
   }
 
+  /* Lo que no espera al botón «Guardar»: la foto y la prueba de WhatsApp. En un
+   * alta nueva se van con el registro. */
+  const alMomento = async (cambio, guardarlo) => {
+    setP(x => ({ ...x, ...cambio }))
+    if (nuevo) return
+    try { await guardarlo() } catch (e) { toast.error(`No se guardó: ${e.message}`) }
+  }
+  const ponerFoto = (foto) => alMomento({ foto }, () => guardarFoto(orgId, prospecto.id, foto))
+  const ponerAtencion = (atencion) => alMomento({ atencion }, () => guardarEnFicha(orgId, prospecto.id, { atencion }))
+
   const falta = faltantes(p)
   const repetidoPorCedula = repetidos.find(r => r.por === 'cedula')
 
   const guardar = async () => {
     if (!p.nombre.trim()) return toast.error('Falta el nombre')
-    if (p.cedula && !cedulaValida(p.cedula)) return toast.error('La cédula tiene que ser de 7 u 8 dígitos')
+    if ([p.cedula, p.cedulaEspecialidad].some(c => c && !cedulaValida(c))) return toast.error('Las cédulas son de 7 u 8 dígitos')
     if (p.revision === 'aceptado' && falta.length) return toast.error(`Para aceptarlo falta: ${falta.join(', ')}`)
     if (pideMotivo(p.revision) && !p.motivo.trim()) return toast.error(`Escribe el motivo de «${nombreRevision(p.revision)}»`)
     setGuardando(true)
@@ -504,6 +531,8 @@ function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos
           </div>
         )}
 
+        <FotoMedico orgId={orgId} id={prospecto?.id} valor={p.foto} cambiar={ponerFoto} pegar={!invitando} />
+
         <section className="grid gap-3 md:grid-cols-2">
           <Campo etiqueta="Nombre completo">
             <div className="flex gap-1.5">
@@ -532,15 +561,19 @@ function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos
             <Entrada valor={p.ciudad} cambiar={set('ciudad')} lista="ciudades-del-estado" placeholder={p.estado ? 'Empieza a escribir…' : ''} />
             <datalist id="ciudades-del-estado">{sugerenciasCiudad.map(c => <option key={c} value={c} />)}</datalist>
           </Campo>
-          <Campo etiqueta="Cédula profesional" ayuda="La llave de la base: no se puede registrar dos veces la misma.">
+          <Campo etiqueta="Cédula de Medicina" ayuda="La llave de la base: no se puede registrar dos veces la misma.">
             <Entrada valor={p.cedula} cambiar={set('cedula')} placeholder="7 u 8 dígitos" numerico />
           </Campo>
-          <Campo etiqueta="Validación">
-            <label className="flex items-center gap-2 h-[38px] text-[13px]">
-              <input type="checkbox" checked={!!p.cedulaValidada} onChange={set('cedulaValidada')} className="size-4" />
-              Validé la cédula y la especialidad en la SEP
-              <a href="https://www.cedulaprofesional.sep.gob.mx/" target="_blank" rel="noreferrer" className="text-accent-blue inline-flex items-center gap-0.5 text-[12px]">abrir <ExternalLink size={11} /></a>
-            </label>
+          <Campo etiqueta="Cédula de especialidad">
+            <Entrada valor={p.cedulaEspecialidad} cambiar={set('cedulaEspecialidad')} placeholder="7 u 8 dígitos" numerico />
+          </Campo>
+          <Campo etiqueta="Resultado en la SEP" ancho="md:col-span-2">
+            <div className="flex items-center gap-3">
+              <select className="input flex-1" value={p.sep} onChange={e => { const sep = e.target.value; setP(x => ({ ...x, sep, cedulaValidada: sep === 'verificado' })) }}>
+                {SEP.map(x => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+              </select>
+              <a href="https://www.cedulaprofesional.sep.gob.mx/" target="_blank" rel="noreferrer" className="text-accent-blue inline-flex items-center gap-0.5 text-[12px] font-semibold">Abrir la SEP <ExternalLink size={11} /></a>
+            </div>
           </Campo>
         </section>
 
@@ -562,6 +595,8 @@ function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos
           referencia={ajustes.referencias?.[p.especialidad]}
           guardarReferencia={(r) => ajustes.guardar({ referencias: { ...(ajustes.referencias || {}), [p.especialidad]: r } }).then(() => toast.success(`Referencias de ${nombreEsp(p.especialidad)} guardadas para el equipo`))}
         />
+
+        <Atencion p={p} cambiar={ponerAtencion} />
 
         <Fuentes p={p} setP={setP} />
 
@@ -635,7 +670,7 @@ function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos
           {guardando ? 'Guardando…' : nuevo ? 'Registrar' : 'Guardar'}
         </button>
       </div>
-      {invitando && <EditorInvitacion orgId={orgId} uid={uid} prospecto={{ ...prospecto, ...p, id: prospecto.id, especialidadNombre: nombreEsp(p.especialidad) }} cerrar={() => setInvitando(false)} />}
+      {invitando && <EditorInvitacion orgId={orgId} uid={uid} prospecto={{ ...prospecto, ...p, id: prospecto.id, especialidadNombre: nombreEsp(p.especialidad) }} alCambiarFoto={foto => setP(x => ({ ...x, foto }))} cerrar={() => setInvitando(false)} />}
     </Modal>
   )
 }
@@ -744,78 +779,104 @@ function Ajustes({ embudos, embudo, members, especialidades, mapa, minimo, guard
 
 /* ── Importar ──────────────────────────────────────────────────────────── */
 
-function Importar({ orgId, uid, members, especialidades, responsables, cerrar }) {
-  const [filas, setFilas] = useState(null)
+function Importar({ orgId, lista, uid, members, especialidades, responsables, cerrar }) {
+  const [filas, setFilas] = useState(null) // [{ p, problemas, ya, cambio, que }]
   const [avance, setAvance] = useState(null)
 
   const plantilla = () => descargarTexto('prospectos-plantilla.csv', armarCSV(COLUMNAS_PROSPECTOS.map(c => c[0]), [[
     'Dra. Ana López Ruiz', 'Oftalmología', 'Nuevo León', 'Monterrey', '12345678', 'sí', 'Hospital Ejemplo',
     '', '81 0000 0000', '', '81 1111 1111', 'https://ejemplo.com', '', '', '', 'https://www.doctoralia.com.mx/…',
     '', '', 'https://…', '', '', 'aceptado', '', '', 'Dra.', '',
-    '1200', '40', '30', '28', '', 'alto', 'medio', 'alto', 'medio',
+    '1200', '40', '30', '28', '', 'alto', 'medio', 'alto', 'medio', '87654321', 'Verificado',
   ]]))
 
-  const leer = async (archivo) => {
-    const texto = await archivo.text()
-    const [enc, ...resto] = partirCSV(texto)
-    const claves = (enc || []).map(h => {
-      const n = normalizar(h).replace(/\s+/g, '_')
-      return COLUMNAS_PROSPECTOS.find(([k, t]) => k === n || normalizar(t).replace(/\s+/g, '_') === n)?.[0] || n
-    })
-    const leidas = resto.filter(f => f.some(c => String(c).trim())).map(f => {
-      const fila = Object.fromEntries(claves.map((k, i) => [k, f[i]]))
+  /* Cada fila, contra lo que ya hay: el que existe se completa y el que no, entra. */
+  const revisar = (leidas, pegadas) => {
+    const vistos = new Set()
+    setFilas(leidas.map(fila => {
       const r = filaAProspecto(fila, members, especialidades)
       if (!r.p.responsable) r.p.responsable = responsables[r.p.especialidad] || ''
-      return r
-    })
-    setFilas(leidas)
+      if (r.problemas.length) return r
+      // La tabla de la SEP no trae especialidad: solo sirve para completar.
+      const soloCedulas = pegadas && !('especialidad' in fila)
+      const ya = fichaDe(lista, r.p, soloCedulas)
+      if (!ya) return soloCedulas ? { ...r, problemas: ['no está en la base; pega primero la tabla de Doctoralia'] } : r
+      if (vistos.has(ya.id)) return { ...r, problemas: [`otra fila ya completa a ${ya.nombre}`] }
+      vistos.add(ya.id)
+      return { ...r, ya, ...completar(ya, r.p) }
+    }))
   }
 
+  const pegar = (texto) => {
+    if (!texto.trim()) return
+    const leidas = leerPegado(texto)
+    if (!leidas.length) return toast.error('No encontré una tabla con la columna «nombre» o «médico»')
+    revisar(leidas, true)
+  }
+
+  const leer = async (archivo) => {
+    const [enc, ...resto] = partirCSV(await archivo.text())
+    const claves = (enc || []).map(claveColumna)
+    revisar(resto.map(f => Object.fromEntries(claves.map((k, i) => [k, f[i]]))))
+  }
+
+  const pendientes = (filas || []).filter(f => !f.problemas.length && (!f.ya || f.que.length))
+
   const importar = async () => {
-    const res = { creados: 0, repetidos: [], errores: [] }
+    const res = { creados: 0, completados: 0, errores: [] }
     setAvance({ hechos: 0, ...res })
-    for (const [i, { p, problemas }] of filas.entries()) {
-      if (problemas.length) res.errores.push(`Fila ${i + 2}: ${problemas.join(', ')}`)
-      else {
-        try { await crearProspecto(orgId, p, uid); res.creados++ }
-        catch (e) { if (e instanceof Repetido) res.repetidos.push(`Fila ${i + 2}: ${e.message}`); else res.errores.push(`Fila ${i + 2}: ${e.message}`) }
-      }
+    for (const [i, { p, ya, cambio }] of pendientes.entries()) {
+      try {
+        if (ya) {
+          const { id, leadId, pipelineId, pasadoEn, pasadoPor, ...datos } = ya
+          await actualizarProspecto(orgId, id, { ...datos, ...cambio })
+          res.completados++
+        } else { await crearProspecto(orgId, p, uid); res.creados++ }
+      } catch (e) { res.errores.push(`${p.nombre}: ${e.message}`) }
       setAvance({ hechos: i + 1, ...res })
     }
   }
 
-  const listo = avance && avance.hechos === filas?.length
+  const listo = avance && avance.hechos === pendientes.length
 
   return (
     <Modal titulo="Importar médicos" cerrar={cerrar} ancho="max-w-2xl">
       <div className="p-5 space-y-4 text-[13px]">
-        <p className="text-secondary">Un archivo CSV con una fila por médico. Los que ya existen (misma cédula) no se vuelven a crear: salen en la lista de repetidos.</p>
-        <button onClick={plantilla} className="inline-flex items-center gap-1.5 text-accent-blue font-semibold"><Download size={14} /> Descargar la plantilla</button>
         {!filas && (
-          <label className="block border-2 border-dashed border-border rounded-card p-8 text-center cursor-pointer hover:bg-surface-2">
-            <Upload size={22} className="mx-auto text-tertiary mb-2" />
-            <span className="font-semibold text-primary">Elige el archivo CSV</span>
-            <input type="file" accept=".csv,text/csv" className="hidden" onChange={e => e.target.files[0] && leer(e.target.files[0])} />
-          </label>
+          <>
+            <p className="text-secondary">Pega la tabla que entrega Claude: la de Doctoralia registra a los médicos y la de la SEP les pone sus cédulas. Si alguien ya está en la base, solo se llena lo que le falta.</p>
+            <textarea className="input min-h-[150px] font-mono text-[12px]" placeholder="Pega aquí la tabla" aria-label="Pega aquí la tabla" autoFocus
+              onPaste={e => { e.preventDefault(); pegar(e.clipboardData.getData('text/plain')) }} />
+            <div className="rounded-card bg-surface-2 px-3.5 py-3 flex flex-wrap items-center justify-between gap-3">
+              <p className="flex-1 min-w-[240px] text-[12.5px] text-secondary">Agrega este texto al final del prompt de Doctoralia para que la tabla salga completa. El de la SEP se queda igual.</p>
+              <button onClick={() => navigator.clipboard.writeText(FINAL_DEL_PROMPT).then(() => toast.success('Copiado'))} className="inline-flex items-center gap-1.5 rounded-btn border border-border bg-surface px-3 py-2 text-[13px] font-semibold"><Copy size={14} /> Copiar el texto</button>
+            </div>
+            <div className="flex flex-wrap items-center gap-4 text-[12.5px] font-semibold text-accent-blue">
+              <label className="inline-flex items-center gap-1.5 cursor-pointer"><Upload size={14} /> Subir un archivo CSV
+                <input type="file" accept=".csv,text/csv" className="hidden" onChange={e => e.target.files[0] && leer(e.target.files[0])} />
+              </label>
+              <button onClick={plantilla} className="inline-flex items-center gap-1.5"><Download size={14} /> Descargar la plantilla</button>
+            </div>
+          </>
         )}
         {filas && !avance && (
-          <div className="rounded-card border border-border p-3">
-            <p><b>{filas.length}</b> filas leídas · <b>{filas.filter(f => !f.problemas.length).length}</b> listas para entrar · <b>{filas.filter(f => f.problemas.length).length}</b> con problemas</p>
-            {filas.some(f => f.problemas.length) && (
-              <ul className="mt-2 max-h-40 overflow-y-auto text-[12px] text-red-700 list-disc pl-5">
-                {filas.map((f, i) => f.problemas.length ? <li key={i}>Fila {i + 2} ({f.p.nombre || 'sin nombre'}): {f.problemas.join(', ')}</li> : null)}
-              </ul>
-            )}
-          </div>
+          <ul className="max-h-[50vh] overflow-y-auto rounded-card border border-border divide-y divide-border">
+            {filas.map((f, i) => (
+              <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 px-3.5 py-2.5">
+                <span className="font-semibold text-primary">{f.p.nombre || `Fila ${i + 1}`}</span>
+                <span className={clsx('text-[12.5px]', f.problemas.length ? 'text-red-700' : f.ya && !f.que.length ? 'text-tertiary' : 'text-green-700')}>
+                  {f.problemas.length ? `No entra: ${f.problemas.join(', ')}` : !f.ya ? 'Nuevo' : `${f.ya.nombre === f.p.nombre ? '' : `Es ${f.ya.nombre}. `}${f.que.length ? `Se agrega: ${f.que.join(', ')}` : 'Ya está completo'}`}
+                </span>
+              </li>
+            ))}
+          </ul>
         )}
         {avance && (
           <div className="rounded-card border border-border p-3 space-y-1">
-            <p>{listo ? 'Terminado.' : `Importando ${avance.hechos} de ${filas.length}…`}</p>
-            <p><b className="text-green-700">{avance.creados}</b> registrados · <b className="text-amber-700">{avance.repetidos.length}</b> repetidos · <b className="text-red-700">{avance.errores.length}</b> con error</p>
-            {listo && [...avance.repetidos, ...avance.errores].length > 0 && (
-              <ul className="mt-2 max-h-48 overflow-y-auto text-[12px] text-secondary list-disc pl-5">
-                {[...avance.repetidos, ...avance.errores].map((t, i) => <li key={i}>{t}</li>)}
-              </ul>
+            <p>{listo ? 'Terminado.' : `Guardando ${avance.hechos} de ${pendientes.length}…`}</p>
+            <p><b className="text-green-700">{avance.creados}</b> registrados · <b className="text-green-700">{avance.completados}</b> completados · <b className="text-red-700">{avance.errores.length}</b> con error</p>
+            {listo && avance.errores.length > 0 && (
+              <ul className="mt-2 max-h-48 overflow-y-auto text-[12px] text-secondary list-disc pl-5">{avance.errores.map((t, i) => <li key={i}>{t}</li>)}</ul>
             )}
           </div>
         )}
@@ -823,8 +884,8 @@ function Importar({ orgId, uid, members, especialidades, responsables, cerrar })
       <div className="flex justify-end gap-2 px-5 py-3.5 border-t border-border">
         <button onClick={cerrar} className="px-3.5 py-2 rounded-btn border border-border text-[13px] font-semibold">{listo ? 'Cerrar' : 'Cancelar'}</button>
         {filas && !avance && (
-          <button onClick={importar} disabled={!filas.some(f => !f.problemas.length)} className="px-4 py-2 rounded-btn bg-primary text-white text-[13px] font-bold disabled:opacity-40">
-            Importar {filas.filter(f => !f.problemas.length).length}
+          <button onClick={importar} disabled={!pendientes.length} className="px-4 py-2 rounded-btn bg-primary text-white text-[13px] font-bold disabled:opacity-40">
+            Guardar {pendientes.length}
           </button>
         )}
       </div>

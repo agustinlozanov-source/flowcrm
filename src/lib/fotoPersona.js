@@ -1,8 +1,8 @@
-/* La foto de una persona del equipo.
+/* La foto de una persona del equipo, y la de un médico en Prospección.
  *
- * Es una sola y vive en `photoURL` de su ficha de miembro: la usan el menú, el
- * equipo y las invitaciones. Se sube desde Equipo, desde Configuración o desde
- * la propia invitación.
+ * La del equipo es una sola y vive en `photoURL` de su ficha de miembro: la
+ * usan el menú, el equipo y las invitaciones. Se sube desde Equipo, desde
+ * Configuración o desde la propia invitación.
  */
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage'
 import { storage } from '@/lib/firebase'
@@ -27,8 +27,8 @@ async function reducir(file) {
 /** Sube la foto y devuelve su enlace. Cada una lleva nombre propio: las
  *  invitaciones ya enviadas guardan el enlace de la anterior, y reemplazar el
  *  archivo lo rompería. */
-export async function subirFotoPersona(orgId, memberId, file) {
-  const r = ref(storage, `organizations/${orgId}/members/${memberId}/foto-${Date.now()}.jpg`)
+export async function subirFotoPersona(orgId, id, file, carpeta = 'members') {
+  const r = ref(storage, `organizations/${orgId}/${carpeta}/${id}/foto-${Date.now()}.jpg`)
   await uploadBytes(r, await reducir(file), { contentType: 'image/jpeg' })
   return getDownloadURL(r)
 }

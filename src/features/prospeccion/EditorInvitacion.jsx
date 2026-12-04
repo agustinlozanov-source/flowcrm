@@ -13,10 +13,12 @@ import { X, Copy, ExternalLink, FileDown, MessageCircle, Plus, Trash2, Lightbulb
 import { collection, doc, getDoc, getDocs, limit, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import {
-  HALLAZGOS, GANCHOS, gancho as armarGancho, sugerirGancho, OPORTUNIDAD_BASE, nuevoCodigo,
+  HALLAZGOS, GANCHOS, gancho as armarGancho, sugerirGancho, hallazgosDe, OPORTUNIDAD_BASE, nuevoCodigo,
   mensajeWhatsApp, waLink, PRUEBA_BASE, PROPUESTA_BASE, afirmaAlgo, PRUEBA_VIEJA,
 } from '@/lib/invitacion'
 import { subirFotoPersona } from '@/lib/fotoPersona'
+import { guardarFoto } from './useProspectos'
+import FotoMedico from './FotoMedico'
 import InvitacionDoc from './InvitacionDoc'
 import EstadoInvitacion, { cambiarEstado } from './EstadoInvitacion'
 
@@ -60,10 +62,10 @@ const CONTENIDO = ['codigo', 'fecha', 'medico', 'gancho', 'costo', 'propuesta', 
 // `foto` es de las primeras invitaciones, cuando se pegaba un enlace.
 const fotoDe = (m) => m?.photoURL || m?.foto || ''
 
-export default function EditorInvitacion({ orgId, uid, prospecto: p, cerrar }) {
+export default function EditorInvitacion({ orgId, uid, prospecto: p, alCambiarFoto, cerrar }) {
   const [inv, setInv] = useState(null)
   const [id, setId] = useState(null)
-  const [hallazgos, setHallazgos] = useState([])
+  const [hallazgos, setHallazgos] = useState(() => hallazgosDe(p))
   const [stats, setStats] = useState([])
   const [guardando, setGuardando] = useState(false)
   const [subiendo, setSubiendo] = useState(false)
@@ -101,7 +103,7 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, cerrar }) {
         const d = [...previas.docs].sort((a, b) => t(b) - t(a))[0]
         const x = d.data()
         setId(d.id)
-        setHallazgos(x.hallazgos || [])
+        setHallazgos([...new Set([...(x.hallazgos || []), ...hallazgosDe(p)])])
         setEstado({ enviada: !!x.enviada, respondio: !!x.respondio, vistas: x.vistas || 0, clics: x.clics || {} })
         // Las primeras llevaban el ingreso del médico en el texto, y una prueba
         // que decía de más: se cambian. Si se hizo sin foto, toma la de quien
@@ -117,11 +119,11 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, cerrar }) {
         return
       }
       const m = yo.data() || {}
-      const sugerido = sugerirGancho(p, [], [...porGancho.values()])
+      const sugerido = sugerirGancho(p, hallazgosDe(p), [...porGancho.values()])
       setInv({
         codigo: nuevoCodigo(),
         fecha: new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }),
-        medico: { nombre: p.nombre, tratamiento: p.tratamiento || '', especialidad: p.especialidad, especialidadNombre: p.especialidadNombre || '', atiende: p.atiende || '', ciudad: p.ciudad || '', estado: p.estado || '' },
+        medico: { nombre: p.nombre, foto: p.foto || '', tratamiento: p.tratamiento || '', especialidad: p.especialidad, especialidadNombre: p.especialidadNombre || '', atiende: p.atiende || '', ciudad: p.ciudad || '', estado: p.estado || '' },
         gancho: armarGancho(sugerido.id, p),
         costo: OPORTUNIDAD_BASE,
         propuesta: PROPUESTA_BASE,
@@ -136,7 +138,9 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, cerrar }) {
       })
     })().catch(e => { console.error(e); toast.error('No se pudo abrir el editor') })
     return () => { vivo = false }
-  }, [orgId, uid, p])
+    // Por médico y no por `p`: la lista en vivo manda un objeto nuevo cada vez, y
+    // recargar borraba lo que se estuviera escribiendo.
+  }, [orgId, uid, p.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const sugerencia = useMemo(() => sugerirGancho(p, hallazgos, stats), [p, hallazgos, stats])
 
@@ -202,6 +206,12 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, cerrar }) {
     setSubiendo(false)
   }
 
+  const cambiarFotoMedico = async (foto) => {
+    set('medico.foto', foto)
+    alCambiarFoto?.(foto)
+    await guardarFoto(orgId, p.id, foto)
+  }
+
   const marcarEnviada = () => {
     if (estado.enviada) return
     setEstado(s => ({ ...s, enviada: true }))
@@ -230,6 +240,7 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, cerrar }) {
         <div className="grid min-h-0 flex-1 md:grid-cols-[minmax(0,440px)_minmax(0,1fr)]">
           {/* Datos */}
           <div className="min-h-0 overflow-y-auto border-r border-border p-5">
+            <FotoMedico orgId={orgId} id={p.id} valor={inv.medico?.foto} cambiar={cambiarFotoMedico} />
             <Bloque titulo="1. Lo que encontraste">
               <div className="space-y-1.5">
                 {HALLAZGOS.map(h => (
