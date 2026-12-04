@@ -759,7 +759,7 @@ function Ajustes({ embudos, embudo, members, especialidades, mapa, minimo, guard
           </div>
         )}
         <p className="pt-2 text-[12px] font-semibold text-secondary">Responsables por especialidad</p>
-        <p className="text-[12.5px] text-secondary -mt-2">Cada alta nueva se le asigna sola a la persona de su especialidad. Se puede cambiar en cada ficha.</p>
+        <p className="text-[12.5px] text-secondary -mt-2">Cada médico que se registra a mano se le asigna solo a la persona de su especialidad. Al importar se elige antes de guardar.</p>
         {especialidades.filter(e => e.id !== 'otra').map(e => (
           <Campo key={e.id} etiqueta={e.nombre}>
             <select className="input" value={m[e.id] || ''} onChange={ev => setM(x => ({ ...x, [e.id]: ev.target.value }))}>
@@ -779,9 +779,14 @@ function Ajustes({ embudos, embudo, members, especialidades, mapa, minimo, guard
 
 /* ── Importar ──────────────────────────────────────────────────────────── */
 
+const POR_ESPECIALIDAD = '__especialidad'
+
 function Importar({ orgId, lista, uid, members, especialidades, responsables, cerrar }) {
   const [filas, setFilas] = useState(null) // [{ p, problemas, ya, cambio, que }]
   const [avance, setAvance] = useState(null)
+  const activos = members.filter(m => m.active !== false)
+  // De quien los sube, salvo que elija a alguien más.
+  const [responsable, setResponsable] = useState(activos.some(m => m.id === uid) ? uid : '')
 
   const plantilla = () => descargarTexto('prospectos-plantilla.csv', armarCSV(COLUMNAS_PROSPECTOS.map(c => c[0]), [[
     'Dra. Ana López Ruiz', 'Oftalmología', 'Nuevo León', 'Monterrey', '12345678', 'sí', 'Hospital Ejemplo',
@@ -795,7 +800,6 @@ function Importar({ orgId, lista, uid, members, especialidades, responsables, ce
     const vistos = new Set()
     setFilas(leidas.map(fila => {
       const r = filaAProspecto(fila, members, especialidades)
-      if (!r.p.responsable) r.p.responsable = responsables[r.p.especialidad] || ''
       if (r.problemas.length) return r
       // La tabla de la SEP no trae especialidad: solo sirve para completar.
       const soloCedulas = pegadas && !('especialidad' in fila)
@@ -831,7 +835,12 @@ function Importar({ orgId, lista, uid, members, especialidades, responsables, ce
           const { id, leadId, pipelineId, pasadoEn, pasadoPor, ...datos } = ya
           await actualizarProspecto(orgId, id, { ...datos, ...cambio })
           res.completados++
-        } else { await crearProspecto(orgId, p, uid); res.creados++ }
+        } else {
+          // Si el archivo trae responsable, ese manda.
+          const r = p.responsable || (responsable === POR_ESPECIALIDAD ? responsables[p.especialidad] || '' : responsable)
+          await crearProspecto(orgId, { ...p, responsable: r }, uid)
+          res.creados++
+        }
       } catch (e) { res.errores.push(`${p.nombre}: ${e.message}`) }
       setAvance({ hechos: i + 1, ...res })
     }
@@ -858,6 +867,15 @@ function Importar({ orgId, lista, uid, members, especialidades, responsables, ce
               <button onClick={plantilla} className="inline-flex items-center gap-1.5"><Download size={14} /> Descargar la plantilla</button>
             </div>
           </>
+        )}
+        {filas && !avance && pendientes.some(f => !f.ya) && (
+          <Campo etiqueta="Responsable de los nuevos">
+            <select className="input" value={responsable} onChange={e => setResponsable(e.target.value)}>
+              {activos.map(m => <option key={m.id} value={m.id}>{m.name || m.email}</option>)}
+              <option value={POR_ESPECIALIDAD}>El de cada especialidad</option>
+              <option value="">Sin responsable</option>
+            </select>
+          </Campo>
         )}
         {filas && !avance && (
           <ul className="max-h-[50vh] overflow-y-auto rounded-card border border-border divide-y divide-border">
