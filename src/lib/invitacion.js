@@ -158,20 +158,18 @@ export const soloDigitos = (t) => String(t || '').replace(/\D/g, '')
 const conPais = (n) => (n.length === 10 ? `52${n}` : n)
 export const waLink = (numero, texto) => `https://wa.me/${conPais(soloDigitos(numero))}${texto ? `?text=${encodeURIComponent(texto)}` : ''}`
 
+// «Juan Carlos Pérez» trae dos nombres y un apellido.
+const SEGUNDO_NOMBRE = /^(alberto|alejandr[ao]|andrés|antonio|arturo|carlos|carmen|cristina|daniel|david|eduardo|elena|enrique|ernesto|fernand[ao]|francisco|gabriel|guadalupe|ignacio|isabel|javier|jesús|jorge|josé|juan|laura|luis|luisa|manuel|maría|miguel|pablo|patricia|rafael|ricardo|roberto|teresa)$/i
+const apellidoDe = (partes) => partes[partes.length - (partes.length > 3 || (partes.length === 3 && !SEGUNDO_NOMBRE.test(partes[1])) ? 2 : 1)]
+
 /** El saludo: «Dr. Pérez» o «Dra. Pérez» si el nombre lo trae; si no, el
  *  nombre completo. */
 export function trato(nombre, tratamiento) {
   const n = String(nombre || '').trim()
-  if (tratamiento && !/^dra?\.?\s/i.test(n)) {
-    const partes = n.split(/\s+/)
-    const apellido = partes.length >= 3 ? partes[partes.length - 2] : partes[partes.length - 1]
-    return `${tratamiento} ${apellido}`
-  }
+  if (n && tratamiento && !/^dra?\.?\s/i.test(n)) return `${tratamiento} ${apellidoDe(n.split(/\s+/))}`
   const m = n.match(/^(dra?\.?)\s+(.+)$/i)
   if (!m) return n
-  const partes = m[2].split(/\s+/)
-  const apellido = partes.length >= 3 ? partes[partes.length - 2] : partes[partes.length - 1]
-  return `${/^dra/i.test(m[1]) ? 'Dra.' : 'Dr.'} ${apellido}`
+  return `${/^dra/i.test(m[1]) ? 'Dra.' : 'Dr.'} ${apellidoDe(m[2].split(/\s+/))}`
 }
 
 /** El mensaje de WhatsApp que acompaña al enlace o al PDF. Corto, con el
@@ -201,10 +199,11 @@ export function mensajeWhatsApp(inv, enlace) {
  * cliente: los casos con nombre se cuentan en la conversación, cuando alguien
  * pregunta y el cliente ya lo autorizó. Es un texto editable en cada
  * invitación; esto es solo de dónde parte. */
-export const PRUEBA_BASE = 'Con una campaña de menos de $5,000 pesos creamos un embudo de casi $1,000,000 entre oportunidades directas e indirectas. Después, al dar seguimiento con esos datos, el equipo destrabó más cirugías y más ingresos.'
+export const PRUEBA_BASE = 'Con una campaña, un equipo médico abrió nuevas oportunidades de cirugía. Después, al darles seguimiento con esos datos, concretó más de ellas.'
 
-// La primera versión convertía un caso en varios y agregaba un dato que nadie dio.
-export const PRUEBA_VIEJA = /sin gastar un peso más en anuncios/i
+// Las versiones anteriores: una decía más de lo que pasó y otra daba cifras que
+// sonaban exageradas. Donde sigan guardadas se muestra la actual.
+export const PRUEBA_VIEJA = /sin gastar un peso más en anuncios|embudo de casi \$1,000,000/i
 
 export const PROPUESTA_BASE = 'Un motor comercial para su consultorio: que cada paciente que le escribe reciba respuesta y cita a cualquier hora, que quien fue a valoración y no regresó tenga seguimiento, y que cada semana usted sepa en qué paso se le van los pacientes. Lo instalamos, lo entrenamos con su forma de atender y capacitamos a su equipo para operarlo.'
 

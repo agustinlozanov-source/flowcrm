@@ -13,7 +13,7 @@ import {
   SearchCheck, TrendingUp, Rocket, Stethoscope, ReceiptText, CalendarCheck, MessageCircle, Play, Globe, ChevronDown,
   BotMessageSquare, Headset, UserRoundCheck, Database, LineChart, FileBarChart, Cpu, Compass, GraduationCap, Linkedin, Mail, LayoutGrid,
 } from 'lucide-react'
-import { PILARES, VENTAJAS, afirmaAlgo, enlacesDe } from '@/lib/invitacion'
+import { PILARES, PRUEBA_BASE, PRUEBA_VIEJA, VENTAJAS, afirmaAlgo, enlacesDe, trato } from '@/lib/invitacion'
 import { nombreEspecialidad } from '@/lib/prospeccion'
 import VideosFlowHub from './VideosFlowHub'
 import AgendarDemo from './AgendarDemo'
@@ -82,6 +82,7 @@ export default function InvitacionDoc({ inv, onEvento, rastreo, abrir, agenda })
   const partidas = (c.partidas || []).filter(x => x.concepto || Number(x.precio))
   const total = partidas.reduce((s, x) => s + (Number(x.precio) || 0), 0)
   const enlaces = enlacesDe(inv)
+  const saludo = trato(m.nombre, m.tratamiento)
   const avisar = (e, d) => onEvento?.(e, d)
   const cerrarVideos = useCallback(() => setVideos(''), [])
   const cerrarAgenda = useCallback(() => setAgendando(false), [])
@@ -136,7 +137,7 @@ export default function InvitacionDoc({ inv, onEvento, rastreo, abrir, agenda })
         <section className="py-8 break-inside-avoid">
           <div className="mb-5 flex items-center gap-3">
             <span className="grid size-11 shrink-0 place-items-center rounded-xl text-white" style={{ background: DEGRADADO }}><SearchCheck size={22} /></span>
-            <p className="text-[17px] font-bold text-[#3a3a3c]">{afirmaAlgo(inv.gancho?.id) ? 'Lo que encontramos' : 'Lo que vale la pena revisar'}</p>
+            <p className="text-[17px] font-bold text-[#3a3a3c]">{afirmaAlgo(inv.gancho?.id) ? 'Lo que encontramos' : 'Lo que vale la pena revisar'}{/^Dra?\. /.test(saludo) && `, ${saludo}`}</p>
           </div>
           <h2 className="text-[27px] sm:text-[34px] font-extrabold leading-[1.12] tracking-tight" style={TITULAR}>{inv.gancho?.titulo}</h2>
           <p className="mt-4 text-[16.5px] leading-relaxed text-[#3a3a3c]">{inv.gancho?.texto}</p>
@@ -173,7 +174,7 @@ export default function InvitacionDoc({ inv, onEvento, rastreo, abrir, agenda })
 
         {inv.prueba && (
           <Seccion Icono={Stethoscope} titulo="En la industria médica">
-            <p className="text-[17px] leading-relaxed font-semibold">{inv.prueba}</p>
+            <p className="text-[17px] leading-relaxed font-semibold">{PRUEBA_VIEJA.test(inv.prueba) ? PRUEBA_BASE : inv.prueba}</p>
           </Seccion>
         )}
 
@@ -225,8 +226,9 @@ export default function InvitacionDoc({ inv, onEvento, rastreo, abrir, agenda })
               : <span className="grid size-24 shrink-0 place-items-center rounded-full bg-[#070708] text-white text-[26px] font-bold">{iniciales(a.nombre)}</span>}
             <div>
               <p className="text-[20px] font-extrabold">{a.nombre || 'Tu nombre'}</p>
-              <p className="text-[15px] text-[#3a3a3c]">{[a.puesto, 'Flow Hub', a.whatsapp].filter(Boolean).join(' · ')}</p>
+              <p className="text-[15px] text-[#3a3a3c]">{[a.puesto, 'Flow Hub'].filter(Boolean).join(' · ')}</p>
               <div className="mt-3 flex flex-wrap gap-2">
+                {enlaces.asesor && <a {...boton('asesor')} className="inline-flex items-center gap-1.5 rounded-full border border-[#d2d2d7] px-4 py-2 text-[13.5px] font-semibold text-[#070708] no-underline"><MessageCircle size={16} /> WhatsApp</a>}
                 {enlaces.linkedin && <a {...boton('linkedin')} className="inline-flex items-center gap-1.5 rounded-full border border-[#d2d2d7] px-4 py-2 text-[13.5px] font-semibold text-[#070708] no-underline"><Linkedin size={16} /> LinkedIn</a>}
                 {enlaces.correo && <a {...boton('correo')} className="inline-flex items-center gap-1.5 rounded-full border border-[#d2d2d7] px-4 py-2 text-[13.5px] font-semibold text-[#070708] no-underline"><Mail size={16} /> {a.correo}</a>}
               </div>
