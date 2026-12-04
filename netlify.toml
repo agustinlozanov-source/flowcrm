@@ -25,6 +25,10 @@
 [functions."agent-manager"]
   timeout = 26
 
+# Lee la agenda, crea la cita y la videollamada, y manda los correos.
+[functions."demo"]
+  timeout = 26
+
 [functions."instagram-sync"]
   timeout = 26
 

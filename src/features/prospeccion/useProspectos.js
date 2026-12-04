@@ -5,8 +5,8 @@ import {
   runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch,
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
-import { atencionDe, nivelNecesidad } from '@/lib/atencion'
-import { PERFILES, cedulaValida, claveNombre, claveTelefono, etapaPara, idPorCedula, limpiarCedula, nombreEspecialidad, perfilDe } from '@/lib/prospeccion'
+import { leadDeProspecto, resumenDeProspecto } from '@/lib/leadDeProspecto'
+import { cedulaValida, claveNombre, claveTelefono, etapaPara, idPorCedula, limpiarCedula, nombreEspecialidad } from '@/lib/prospeccion'
 
 const col = (orgId) => collection(db, 'organizations', orgId, 'prospectos')
 
@@ -186,29 +186,10 @@ export async function pasarAEmbudo(orgId, p, pipelineId, uid) {
   ])
   if (!embudo.exists() || !etapas.length) throw new Error('Ese embudo ya no existe o no tiene etapas')
   const etapa = etapaPara(etapas, invs.docs.some(d => d.data().respondio), ajustes.data()?.embudo)
-  const telefono = p.telefono || p.whatsapp || p.telefonoClinica || ''
   const lead = doc(collection(db, 'organizations', orgId, 'leads'))
   const datosLead = {
-    name: p.nombre,
-    lastName: '',
-    company: p.atiende || '',
-    email: p.email || '',
-    phone: telefono,
-    phoneKey: claveTelefono(telefono),
-    address: [p.ciudad, p.estado].filter(Boolean).join(', '),
-    value: 0,
-    source: 'prospeccion',
-    stageId: etapa.id,
-    pipelineId,
-    score: 0,
-    profileB: false,
-    systemStage: null,
-    discarded: false,
-    assignedTo: p.responsable || uid || null,
+    ...leadDeProspecto(p, { pipelineId, stageId: etapa.id, responsable: uid }),
     assignedAt: serverTimestamp(),
-    productId: null,
-    notes: '',
-    prospectoId: p.id,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   }
@@ -219,21 +200,8 @@ export async function pasarAEmbudo(orgId, p, pipelineId, uid) {
     t.set(lead, datosLead)
     t.update(ref, { leadId: lead.id, pipelineId, pasadoEn: serverTimestamp(), pasadoPor: uid || null, actualizadoEn: serverTimestamp() })
   })
-  const perfil = perfilDe(p)
-  const atencion = atencionDe(p)
-  const resumen = [
-    `Viene de Prospección. ${p.especialidadNombre || nombreEspecialidad(p.especialidad)} · ${[p.ciudad, p.estado].filter(Boolean).join(', ')}`,
-    p.cedula ? `Cédula ${p.cedula}${p.cedulaValidada ? ' (validada en la SEP)' : ' (sin validar)'}` : '',
-    p.cedulaEspecialidad ? `Cédula de especialidad ${p.cedulaEspecialidad}` : '',
-    atencion?.hecho ? `Le escribimos como paciente y ${atencion.hecho}.${atencion.puntos !== null ? ` ${nivelNecesidad(atencion.puntos)} (${atencion.puntos} de 100).` : ''}` : '',
-    p.atiende ? `Atiende en: ${p.atiende}${p.telefonoClinica ? ` · tel. clínica ${p.telefonoClinica}` : ''}` : '',
-    perfil.rate !== null ? `Rate ${perfil.rate} de 100 · ${PERFILES[perfil.tipo].nombre}. ${PERFILES[perfil.tipo].ayuda}` : '',
-    p.ingresoMensual ? `Ingreso mensual estimado: $${Number(p.ingresoMensual).toLocaleString('es-MX')}${p.ingresoComo ? ` (${p.ingresoComo})` : ''}` : '',
-    [p.sitio, p.instagram, p.facebook, p.linkedin, p.doctoralia].filter(Boolean).join(' · '),
-    p.notas || '',
-  ].filter(Boolean).join('\n')
   await addDoc(collection(db, 'organizations', orgId, 'leads', lead.id, 'interactions'), {
-    type: 'note', content: resumen, createdBy: uid || null, createdAt: serverTimestamp(),
+    type: 'note', content: resumenDeProspecto(p), createdBy: uid || null, createdAt: serverTimestamp(),
   })
   return { leadId: lead.id, embudo: embudo.data().name || 'Embudo', etapa: etapa.name }
 }

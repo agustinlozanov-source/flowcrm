@@ -16,6 +16,7 @@ export const EVENTOS = {
   institucional: { texto: 'Vio el video de la empresa', puntos: 15 },
   asesor: { texto: 'Tocó «Hablar con una persona»', puntos: 50 },
   agente: { texto: 'Tocó «Agendar mi demo»', puntos: 60 },
+  demo: { texto: 'Agendó su demo', puntos: 100 },
 }
 
 const MEDIA_HORA = 30 * 60 * 1000
@@ -28,11 +29,12 @@ export function interesDe(inv) {
   const vistas = (inv.recorrido || []).filter(x => x.e === 'vista').map(hora)
   if (vistas.some((t, i) => i > 0 && t - vistas[i - 1] > MEDIA_HORA)) hechos.add('volvio')
   const puntos = Math.min(100, [...hechos].reduce((s, e) => s + (EVENTOS[e]?.puntos || 0), 0))
-  const nivel = puntos >= 60 ? 'caliente' : puntos >= 30 ? 'interesado' : puntos > 0 ? 'abierta' : 'sin_abrir'
+  const nivel = hechos.has('demo') ? 'agendo' : puntos >= 60 ? 'caliente' : puntos >= 30 ? 'interesado' : puntos > 0 ? 'abierta' : 'sin_abrir'
   return { puntos, nivel, hechos: Object.keys(EVENTOS).filter(e => hechos.has(e)) }
 }
 
 export const NIVELES = {
+  agendo: { texto: 'Agendó su demo', clase: 'bg-green-50 text-green-700 border-green-200' },
   caliente: { texto: 'Llámale ya', clase: 'bg-red-50 text-red-700 border-red-200' },
   interesado: { texto: 'Interesado', clase: 'bg-amber-50 text-amber-800 border-amber-200' },
   abierta: { texto: 'La abrió', clase: 'bg-blue-50 text-blue-700 border-blue-200' },

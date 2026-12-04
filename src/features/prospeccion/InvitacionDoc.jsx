@@ -16,6 +16,7 @@ import {
 import { PILARES, VENTAJAS, afirmaAlgo, enlacesDe } from '@/lib/invitacion'
 import { nombreEspecialidad } from '@/lib/prospeccion'
 import VideosFlowHub from './VideosFlowHub'
+import AgendarDemo from './AgendarDemo'
 
 const DEGRADADO = 'linear-gradient(110deg, #1aab99, #0066ff, #3533cd)'
 const TITULAR = { fontFamily: "'Plus Jakarta Sans', Inter, Arial, sans-serif" }
@@ -67,11 +68,14 @@ function Ventaja({ v, alTocar }) {
  * @param onEvento  (evento, detalle) => void · registra lo que toca el médico
  * @param rastreo   enlace público de la invitación. Con él los botones pasan
  *                  primero por ahí: es lo que permite contar los del PDF.
- * @param abrir     'sitio' o 'video' · llega del PDF y abre los videos de una vez
+ * @param abrir     'sitio', 'video' o 'agente' · llega del PDF o del correo y abre
+ *                  los videos o la agenda de una vez
+ * @param agenda    { orgId, id } · sin esto la agenda es de ejemplo
  */
-export default function InvitacionDoc({ inv, onEvento, rastreo, abrir }) {
+export default function InvitacionDoc({ inv, onEvento, rastreo, abrir, agenda }) {
   // Qué panel de videos está abierto: 'lista', 'video' o nada.
-  const [videos, setVideos] = useState(abrir === 'video' ? 'video' : abrir ? 'lista' : '')
+  const [videos, setVideos] = useState(abrir === 'video' ? 'video' : abrir === 'sitio' ? 'lista' : '')
+  const [agendando, setAgendando] = useState(abrir === 'agente')
   const m = inv.medico || {}
   const a = inv.asesor || {}
   const c = inv.cotizacion || {}
@@ -80,14 +84,16 @@ export default function InvitacionDoc({ inv, onEvento, rastreo, abrir }) {
   const enlaces = enlacesDe(inv)
   const avisar = (e, d) => onEvento?.(e, d)
   const cerrarVideos = useCallback(() => setVideos(''), [])
+  const cerrarAgenda = useCallback(() => setAgendando(false), [])
   const boton = (e) => ({
-    href: rastreo && e !== 'correo' ? `${rastreo}?ir=${e}` : enlaces[e],
+    href: rastreo && e !== 'correo' ? `${rastreo}?ir=${e}` : enlaces[e] || '#',
     ...(e === 'correo' ? {} : { target: '_blank', rel: 'noreferrer' }),
     onClick: (ev) => {
       avisar(e)
-      if (rastreo || !['sitio', 'video'].includes(e)) return
+      if (rastreo || !['sitio', 'video', 'agente'].includes(e)) return
       ev.preventDefault()
-      setVideos(e === 'video' ? 'video' : 'lista')
+      if (e === 'agente') setAgendando(true)
+      else setVideos(e === 'video' ? 'video' : 'lista')
     },
   })
   const clase = 'inline-flex items-center justify-center gap-2 rounded-full px-6 py-3.5 text-[15px] font-bold no-underline'
@@ -95,6 +101,7 @@ export default function InvitacionDoc({ inv, onEvento, rastreo, abrir }) {
   return (
     <article className="bg-white text-[#070708] font-sans" style={{ fontFamily: "Inter, 'Helvetica Neue', Arial, sans-serif" }}>
       {videos && <VideosFlowHub video={enlaces.video} sitio={enlaces.sitio} inicial={videos} onEvento={avisar} onCerrar={cerrarVideos} />}
+      {agendando && <AgendarDemo invitacion={agenda} asesor={a.nombre} whatsapp={enlaces.agente || enlaces.asesor} onCerrar={cerrarAgenda} />}
       {/* Portada */}
       <header className="bg-[#070708] text-white">
         <div className="h-[6px]" style={{ background: DEGRADADO }} />
@@ -117,12 +124,10 @@ export default function InvitacionDoc({ inv, onEvento, rastreo, abrir }) {
             </div>
             {m.foto && <img src={m.foto} alt="" className="size-32 sm:size-44 shrink-0 rounded-full object-cover" />}
           </div>
-          {(enlaces.video || enlaces.agente) && (
-            <div className="mt-8 flex flex-col sm:flex-row gap-3">
-              {enlaces.video && <a {...boton('video')} className={`${clase} bg-white text-[#070708]`}><Play size={18} /> Vea cómo funciona</a>}
-              {enlaces.agente && <a {...boton('agente')} className={`${clase} text-white`} style={{ background: '#0058db' }}><CalendarCheck size={18} /> Agendar mi demo</a>}
-            </div>
-          )}
+          <div className="mt-8 flex flex-col sm:flex-row gap-3">
+            {enlaces.video && <a {...boton('video')} className={`${clase} bg-white text-[#070708]`}><Play size={18} /> Vea cómo funciona</a>}
+            <a {...boton('agente')} className={`${clase} text-white`} style={{ background: '#0058db' }}><CalendarCheck size={18} /> Agendar mi demo</a>
+          </div>
         </div>
       </header>
 
@@ -205,11 +210,11 @@ export default function InvitacionDoc({ inv, onEvento, rastreo, abrir }) {
           <p className="text-[26px] font-extrabold leading-tight" style={TITULAR}>Véalo funcionando en su consultorio</p>
           <p className="mt-2 text-[15px]">Una demostración de 30 minutos, sin compromiso.</p>
           <div className="mt-6 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-center gap-3">
-            {enlaces.agente && <a {...boton('agente')} className={`${clase} bg-[#070708] text-white`}><CalendarCheck size={18} /> Agendar mi demo</a>}
+            <a {...boton('agente')} className={`${clase} bg-[#070708] text-white`}><CalendarCheck size={18} /> Agendar mi demo</a>
             {enlaces.asesor && <a {...boton('asesor')} className={`${clase} bg-white text-[#070708]`}><MessageCircle size={18} /> Hablar con {a.nombre?.split(' ')[0] || 'una persona'}</a>}
             <a {...boton('sitio')} className={`${clase} border border-white/60 text-white`}><Globe size={18} /> Conocer más de Flow Hub</a>
           </div>
-          {enlaces.agente && <p className="mt-4 text-[13px]">«Agendar mi demo» lo atiende nuestro asistente por WhatsApp y le da la cita en el momento.</p>}
+          <p className="mt-4 text-[13px]">Elija el día y la hora. La confirmación le llega a su correo.</p>
         </div>
 
         {/* El asesor, sin título: la foto y los datos se explican solos. */}

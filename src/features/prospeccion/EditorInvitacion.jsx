@@ -317,7 +317,8 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, alCambiarFo
             </Bloque>
 
             <Bloque titulo="5. Los botones">
-              <Campo etiqueta="WhatsApp del asistente (botón «Agendar mi demo»)" ayuda="El número donde contesta el agente y agenda. Se recuerda para todas.">
+              <p className="text-[12.5px] text-secondary">«Agendar mi demo» abre los horarios libres de tu Google Calendar. El médico elige uno y la confirmación le llega por correo.</p>
+              <Campo etiqueta="WhatsApp de respaldo" ayuda="Sale en lugar de los horarios cuando no hay ninguno libre. Se recuerda para todas.">
                 <input className="input" value={inv.ctas?.agente || ''} onChange={campo('ctas.agente')} placeholder="+1 502 660 0025" />
               </Campo>
               <Campo etiqueta="Tu WhatsApp (botón «Hablar con…»)">

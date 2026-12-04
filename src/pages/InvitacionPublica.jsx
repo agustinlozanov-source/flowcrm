@@ -5,7 +5,7 @@
  *                 «Guardar como PDF» conserva los botones como enlaces.
  *   ?ir=<evento>  registra el clic y manda a su destino. Los botones del PDF
  *                 pasan por aquí, porque un PDF no puede avisar de nada. Los de
- *                 los videos se quedan en esta página y los abren.
+ *                 los videos y la agenda se quedan en esta página y los abren.
  *
  * Lo que hace el equipo no cuenta: si hay una sesión de FlowHub abierta en este
  * navegador, no se registra, y se avisa arriba.
@@ -62,9 +62,9 @@ export default function InvitacionPublica() {
       // Sin esperar esto, la sesión del equipo todavía no se conoce.
       await auth.authStateReady()
       const destino = new Map(Object.entries(enlacesDe(d))).get(ir)
-      const enVideos = ['sitio', 'video'].includes(ir)
-      if (destino) evento(ir)
-      if (destino && !enVideos) {
+      const aqui = ['sitio', 'video', 'agente'].includes(ir)
+      if (destino || aqui) evento(ir)
+      if (destino && !aqui) {
         window.location.replace(destino)
         return
       }
@@ -103,7 +103,7 @@ export default function InvitacionPublica() {
         </p>
       )}
       <div className="mx-auto max-w-[820px] sm:rounded-3xl overflow-hidden shadow-[0_8px_40px_rgba(0,0,0,0.08)] print:shadow-none print:rounded-none">
-        <InvitacionDoc inv={inv} onEvento={evento} rastreo={imprimir ? `${window.location.origin}/invitacion/${orgId}/${id}` : ''} abrir={ir} />
+        <InvitacionDoc inv={inv} onEvento={evento} rastreo={imprimir ? `${window.location.origin}/invitacion/${orgId}/${id}` : ''} abrir={ir} agenda={orgId === 'muestra' ? null : { orgId, id }} />
       </div>
     </div>
   )
