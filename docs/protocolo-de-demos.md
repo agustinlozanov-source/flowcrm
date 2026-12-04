@@ -57,6 +57,18 @@ embudo por giro. Antes de cada demo:
 El botón «Crear demo desde diagnóstico» se construye después de 3 o 4 demos
 hechas a mano, cuando sepamos qué datos sí importan.
 
+### El modo demo
+
+Un interruptor arriba de la barra lateral, que solo existe en la organización con
+el extra «Modo demo» (Superadmin). Al encenderlo carga un consultorio de
+oftalmología inventado, con fechas de esta semana, y abre una guía debajo de la
+pantalla real. Los pacientes de ejemplo se renuevan solos una vez al día; el botón
+de la flecha los deja como nuevos antes de una demo. Los que escribieron de verdad
+al número de demo no se tocan.
+
+Construido el 3 de diciembre: Inbox y Pipeline. Siguen Reuniones, Scorecard y el
+guion de quien presenta. Se agrega en `src/features/demo/recorrido.js`.
+
 ## Las tres plantillas
 
 Cada plantilla trae: embudo, scoring, productos de ejemplo, instrucciones del

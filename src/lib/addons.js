@@ -39,6 +39,11 @@ export const ADDONS = [
     nombre: 'Marca personal',
     descripcion: 'Varias marcas por cuenta, métricas de Instagram, escáner de referencias y teleprompter.',
   },
+  {
+    id: 'demo',
+    nombre: 'Modo demo',
+    descripcion: 'Solo para la cuenta de demostración, nunca para un cliente. Agrega un interruptor que carga pacientes inventados y abre una guía sobre las pantallas reales.',
+  },
 ]
 
 /** Los extras que tiene contratados una organización. */

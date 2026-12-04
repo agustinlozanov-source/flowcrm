@@ -37,6 +37,16 @@ function formatMsgTime(ts) {
   return format(d, 'd MMM', { locale: es })
 }
 
+/* Con la hora puesta: '2026-12-03' a secas se lee como medianoche UTC, que en
+ * México todavía es el día anterior, y los mensajes de hoy salían como «Ayer». */
+function etiquetaDeDia(fecha) {
+  if (fecha === 'unknown') return 'Hoy'
+  const d = new Date(`${fecha}T12:00:00`)
+  if (isToday(d)) return 'Hoy'
+  if (isYesterday(d)) return 'Ayer'
+  return format(d, 'd MMM yyyy', { locale: es })
+}
+
 function ChannelBadge({ channel, size = 'sm' }) {
   const cfg = CHANNEL_CONFIG[channel] || CHANNEL_CONFIG.web
   const Icon = cfg.icon
@@ -268,6 +278,7 @@ function ConversationView({ lead, orgId }) {
           {/* Pausar al agente en esta conversación. Mientras está pausado el
               webhook no responde y la persona puede escribir a mano. */}
           <button
+            data-guia="pausar-agente"
             onClick={togglePausa}
             disabled={pausando}
             title={lead.agentPaused ? 'El agente no está respondiendo acá' : 'Pausar al agente en esta conversación'}
@@ -309,7 +320,7 @@ function ConversationView({ lead, orgId }) {
               <div className="flex items-center gap-3 my-3">
                 <div className="flex-1 h-px bg-black/[0.06]" />
                 <span className="text-[10px] font-semibold text-tertiary">
-                  {isToday(new Date(date)) ? 'Hoy' : isYesterday(new Date(date)) ? 'Ayer' : format(new Date(date), 'd MMM yyyy', { locale: es })}
+                  {etiquetaDeDia(date)}
                 </span>
                 <div className="flex-1 h-px bg-black/[0.06]" />
               </div>
@@ -626,7 +637,7 @@ export default function Inbox() {
     <div className="h-full flex overflow-hidden">
 
       {/* LEFT — conversation list */}
-      <div className="w-[300px] min-w-[300px] border-r border-black/[0.08] flex flex-col overflow-hidden">
+      <div data-guia="lista-conversaciones" className="w-[300px] min-w-[300px] border-r border-black/[0.08] flex flex-col overflow-hidden">
 
         {/* Header */}
         <div className="px-5 py-4 border-b border-black/[0.08] flex-shrink-0">
@@ -758,7 +769,7 @@ export default function Inbox() {
       </div>
 
       {/* RIGHT — chat view */}
-      <div className="flex-1 overflow-hidden">
+      <div data-guia="conversacion" className="flex-1 overflow-hidden">
         {selectedLead ? (
           <ConversationView lead={leadAbierto} orgId={org?.id} />
         ) : (

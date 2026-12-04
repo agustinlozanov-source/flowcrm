@@ -97,7 +97,7 @@ async function recalcular(orgId, leadId) {
 
 /** Calcula los totales desde las oportunidades. Es la única fórmula; tanto
  *  `recalcular` como la reparación la usan, para que no puedan divergir. */
-function totalesDe(todas) {
+export function totalesDe(todas) {
   const abiertas = todas.filter(o => o.status === 'abierta')
   const ganadas = todas.filter(o => o.status === 'ganada')
   /* Una oportunidad abierta vale su precio de lista, porque todavía no se

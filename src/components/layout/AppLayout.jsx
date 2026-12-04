@@ -13,6 +13,9 @@ import Sidebar from '@/features/crm-v2/components/Sidebar'
 import { useNavItems } from '@/features/crm-v2/useNavItems'
 import { usePipeline } from '@/hooks/usePipeline'
 import { ROUTES, esRediseñada } from '@/features/crm-v2/routes'
+import { tieneExtra } from '@/lib/addons'
+import { useDemo } from '@/features/demo/useDemo'
+import GuiaDemo from '@/features/demo/GuiaDemo'
 import '@/features/crm-v2/crm-v2.css'
 
 const NAV_SECTIONS = [
@@ -206,6 +209,9 @@ export default function AppLayout() {
   const navigate = useNavigate()
   const location = useLocation()
   const [signingOut, setSigningOut] = useState(false)
+  const { activo: demoEncendido, poner: ponerDemo } = useDemo()
+  const puedeDemo = tieneExtra(org, 'demo')
+  const enDemo = puedeDemo && demoEncendido
   // La sidebar colapsada se recuerda: quien trabaja en pantalla chica no
   // quiere volver a cerrarla en cada recarga.
   const [collapsed, setCollapsed] = useState(() => {
@@ -291,6 +297,14 @@ export default function AppLayout() {
         activePipeline={activePipelineId}
         onSelectPipeline={id => { setActivePipelineId?.(id); navigate('/pipeline') }}
         onNewPipeline={nuevoPipeline}
+        arriba={puedeDemo && (
+          <button
+            className="demo-boton" role="switch" aria-checked={enDemo} aria-label="Modo demo"
+            title="Modo demo" onClick={() => ponerDemo(!demoEncendido)}
+          >
+            <i />{!collapsed && 'Modo demo'}
+          </button>
+        )}
         badge={isAdmin ? <><Shield size={11} /> Administrador</> : null}
         user={{
           name: memberData?.name || user?.displayName || user?.email || 'Usuario',
@@ -317,11 +331,15 @@ export default function AppLayout() {
         ]}
       />
 
-      <main className={esRediseñada(location.pathname) ? 'pv2-main' : 'pv2-main pv2-main--scroll'}>
-        <Outlet />
-      </main>
+      <div className="pv2-centro">
+        <main className={esRediseñada(location.pathname) ? 'pv2-main' : 'pv2-main pv2-main--scroll'}>
+          <Outlet />
+        </main>
+        {enDemo && <GuiaDemo />}
+      </div>
 
-      <SupportChat />
+      {/* En demo estorba: el botón flotante cae encima de la guía. */}
+      {!enDemo && <SupportChat />}
     </div>
   )
 }

@@ -660,6 +660,7 @@ function DraggableCard({ deal, selected, onHover, onOpen, onWhatsApp, onCall, et
       ref={setNodeRef}
       {...attributes}
       {...listeners}
+      data-guia={`tarjeta-${deal.id}`}
       className={isDragging ? 'pv2-card--dragging' : undefined}
       onMouseEnter={() => onHover(true)}
       onMouseLeave={() => onHover(false)}

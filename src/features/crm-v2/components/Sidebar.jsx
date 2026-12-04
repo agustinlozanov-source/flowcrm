@@ -74,6 +74,8 @@ export default function Sidebar({
   // (tema, idioma, cerrar sesión).
   actions = [],
   badge,
+  // Va fijo debajo del logo, fuera de lo que se desplaza.
+  arriba,
   onSettings,
   settingsIcon,
   settingsTitle = 'Configuración',
@@ -95,6 +97,8 @@ export default function Sidebar({
             </>
           )}
       </div>
+
+      {arriba}
 
       {/* Todo lo de en medio va en un contenedor que puede desplazarse.
           Antes eran hermanos sueltos dentro de una barra con overflow hidden:

@@ -47,7 +47,7 @@ export default function PipelineColumn({
   const total = distribution ? Object.values(distribution).reduce((a, b) => a + b, 0) : 0
 
   return (
-    <section className="pv2-col">
+    <section className="pv2-col" data-guia={`columna-${variant}`}>
       <div className="pv2-col__accent" style={{ background: accent }} />
       <header className="pv2-col__header">
         <div className="pv2-col__header-top">

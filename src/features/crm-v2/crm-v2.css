@@ -770,7 +770,8 @@
 
 /* ═══════════════ SHELL DE LAS VISTAS V2 ═══════════════ */
 .pv2-app { display: flex; height: 100vh; overflow: hidden; background: var(--bg); }
-.pv2-main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+.pv2-centro { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pv2-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .pv2-content { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 
 .pv2-board {
@@ -1547,4 +1548,38 @@
 .pv2-barra-2__lado { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .pv2-barra-2__nota {
   font-size: 11.5px; color: var(--text-tertiary); padding-left: 6px;
+}
+
+/* ═══════════════ MODO DEMO ═══════════════ */
+.demo-boton {
+  display: flex; align-items: center; gap: 9px; margin: 0 12px 8px; padding: 8px 10px;
+  background: var(--bg-elev-2); border: 1px solid var(--border); border-radius: 8px;
+  font: 600 12.5px 'Inter', sans-serif; color: var(--text); cursor: pointer;
+}
+.pv2-sidebar--collapsed .demo-boton { margin: 0 auto 8px; padding: 6px; }
+.demo-boton i { width: 30px; height: 18px; border-radius: 9px; background: var(--border-strong); position: relative; flex-shrink: 0; transition: background .15s; }
+.demo-boton i::after { content: ''; position: absolute; width: 14px; height: 14px; border-radius: 50%; background: white; top: 2px; left: 2px; transition: left .15s; }
+.demo-boton[aria-checked="true"] i { background: var(--teal); }
+.demo-boton[aria-checked="true"] i::after { left: 14px; }
+
+.demo-marco {
+  position: fixed; top: 0; left: 0; z-index: 80; pointer-events: none; display: none;
+  border: 3px solid #1AAB99; border-radius: 12px; box-shadow: 0 0 0 4px rgba(26, 171, 153, .22);
+}
+.demo-guia {
+  flex-shrink: 0; display: grid; gap: 8px 28px; padding: 16px 20px;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr) 150px;
+  background: var(--bg-elev-1); border-top: 1px solid var(--border-strong); color: var(--text);
+}
+.demo-guia h2 { font: 800 18px/1.25 'Plus Jakarta Sans', sans-serif; margin: 3px 0 0; text-wrap: balance; }
+.demo-guia h3 { font: 700 12.5px 'Inter', sans-serif; margin: 0 0 3px; }
+.demo-guia p { font-size: 13.5px; line-height: 1.45; color: var(--text-secondary); margin: 0; }
+.demo-guia p.demo-guia__prueba { color: var(--text); font-weight: 600; margin-top: 5px; }
+.demo-guia__titulo span { font-size: 12px; color: var(--text-secondary); }
+.demo-guia__nav, .demo-guia__nav div { display: flex; gap: 8px; }
+.demo-guia__nav { flex-direction: column; }
+.demo-guia__nav div .pv2-btn:first-child { flex: 1; }
+.demo-guia--corta { display: flex; align-items: center; gap: 16px; font-size: 13.5px; }
+@media (max-width: 1000px) {
+  .demo-guia:not(.demo-guia--corta) { grid-template-columns: minmax(0, 1fr); max-height: 45vh; overflow-y: auto; }
 }
