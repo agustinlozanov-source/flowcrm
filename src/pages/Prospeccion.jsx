@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import toast from 'react-hot-toast'
-import { Plus, Upload, Search, Users, CheckCircle2, Clock, XCircle, ArrowRightCircle, X, Download, ExternalLink, AlertTriangle, Mail, Eye, Pencil, Copy, Trash2 } from 'lucide-react'
+import { Plus, Upload, Search, Users, CheckCircle2, Clock, XCircle, ArrowRightCircle, X, Download, ExternalLink, AlertTriangle, Mail, Eye, Pencil, Copy, Trash2, RotateCcw } from 'lucide-react'
 import EditorInvitacion from '@/features/prospeccion/EditorInvitacion'
 import EstadoInvitacion from '@/features/prospeccion/EstadoInvitacion'
 import Interes from '@/features/prospeccion/Interes'
@@ -31,7 +31,7 @@ import {
 } from '@/lib/prospeccion'
 import {
   useProspectos, useAjustesProspeccion, useEmbudos, useInvitaciones, buscarRepetidos, crearProspecto,
-  actualizarProspecto, asignarProspectos, guardarEnFicha, guardarFoto, pasarAEmbudo, Repetido,
+  aceptarProspectos, actualizarProspecto, asignarProspectos, reiniciarProspecto, guardarEnFicha, guardarFoto, pasarAEmbudo, Repetido,
 } from '@/features/prospeccion/useProspectos'
 
 const TONO = {
@@ -140,6 +140,29 @@ export default function Prospeccion() {
     // Los que fallaron se quedan marcados, para reintentar.
     setMarcados(new Set(fallaron.map(p => p.id)))
     setPasando(false)
+  }
+
+  const aceptar = async () => {
+    const nuevos = elegidos.filter(p => p.revision !== 'aceptado')
+    if (!nuevos.length) return toast.error('Los seleccionados ya están aceptados')
+    try {
+      await aceptarProspectos(orgId, nuevos.map(p => p.id))
+      toast.success(`${nuevos.length} ${nuevos.length === 1 ? 'médico aceptado' : 'médicos aceptados'}`)
+      setMarcados(new Set())
+    } catch (e) { toast.error(`No se pudo aceptar: ${e.message}`) }
+  }
+
+  const [limpiando, setLimpiando] = useState('')
+  const limpiar = async (p, borrar) => {
+    if (!window.confirm(borrar
+      ? `¿Borrar a ${p.nombre}?\n\nSe borran su ficha, su invitación y su lead. Si tiene una demo agendada, se cancela. No se puede deshacer.`
+      : `¿Reiniciar a ${p.nombre}?\n\nVuelve a pendiente, sale del embudo y su demo se cancela. Su ficha y su invitación se conservan.`)) return
+    setLimpiando(p.id)
+    try {
+      await reiniciarProspecto(orgId, p.id, { borrar })
+      toast.success(borrar ? `${p.nombre} se borró` : `${p.nombre} quedó como nuevo`)
+    } catch (e) { console.error('[prospecto]', e); toast.error(e.message) }
+    setLimpiando('')
   }
 
   const exportar = () => {
@@ -268,7 +291,10 @@ export default function Prospeccion() {
         </span>
         {elegidos.length > 0 && <>
         <span className="flex-1" />
-        <label className="flex items-center gap-2 font-semibold text-primary">
+        <button onClick={aceptar} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-btn border border-green-200 bg-green-50 text-green-700 text-[13px] font-bold">
+          <CheckCircle2 size={15} /> Aceptar
+        </button>
+        <label className="flex items-center gap-2 font-semibold text-primary sm:ml-4">
           Asignar a
           <select value={asignarA} onChange={e => setAsignarA(e.target.value)} className="input !w-auto text-[13px]">
             <option value="">Elige a alguien</option>
@@ -349,6 +375,12 @@ export default function Prospeccion() {
                         <Eye size={13} /> Ver
                       </a>
                     )}
+                    {(invitaciones[p.id] || p.leadId) && (
+                      <button onClick={() => limpiar(p, false)} disabled={!!limpiando} title="Reiniciar" aria-label={`Reiniciar a ${p.nombre}`}
+                        className="grid size-7 place-items-center rounded-btn border border-border text-secondary hover:bg-surface-2 hover:text-primary disabled:opacity-40"><RotateCcw size={13} /></button>
+                    )}
+                    <button onClick={() => limpiar(p, true)} disabled={!!limpiando} title="Borrar" aria-label={`Borrar a ${p.nombre}`}
+                      className="grid size-7 place-items-center rounded-btn border border-border text-secondary hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-40"><Trash2 size={13} /></button>
                   </div>
                   {invitaciones[p.id] && (
                     <div className="mt-1.5 flex items-center gap-1.5">
@@ -484,7 +516,6 @@ function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos
   const guardar = async () => {
     if (!p.nombre.trim()) return toast.error('Falta el nombre')
     if ([p.cedula, p.cedulaEspecialidad].some(c => c && !cedulaValida(c))) return toast.error('Las cédulas son de 7 u 8 dígitos')
-    if (p.revision === 'aceptado' && falta.length) return toast.error(`Para aceptarlo falta: ${falta.join(', ')}`)
     if (pideMotivo(p.revision) && !p.motivo.trim()) return toast.error(`Escribe el motivo de «${nombreRevision(p.revision)}»`)
     setGuardando(true)
     try {
@@ -611,7 +642,7 @@ function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos
                 </button>
               ))}
             </div>
-            {p.revision !== 'aceptado' && falta.length > 0 && <span className="block text-[11px] text-tertiary mt-1">Para aceptarlo falta: {falta.join(', ')}.</span>}
+            {falta.length > 0 && <span className="block text-[11px] text-tertiary mt-1">Le falta: {falta.join(', ')}. Puedes aceptarlo así.</span>}
           </Campo>
           <Campo etiqueta="Responsable" ayuda="Sale del equipo. Por omisión, el de la especialidad.">
             <select className="input" value={p.responsable} onChange={set('responsable')}>

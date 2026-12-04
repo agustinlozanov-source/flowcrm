@@ -368,6 +368,7 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, alCambiarFo
           {id && (
             <>
               <button onClick={() => copiar(enlace, 'Enlace copiado')} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn border border-border text-[13px] font-semibold"><Copy size={14} /> Enlace</button>
+              <button onClick={() => copiar(`${enlace}?revision=1`, 'Enlace para el equipo copiado')} title="Para revisarla entre ustedes: no cuenta como abierta" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn border border-border text-[13px] font-semibold"><Copy size={14} /> Enlace para revisar</button>
               <a href={enlace} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn border border-border text-[13px] font-semibold"><ExternalLink size={14} /> Ver</a>
               <a href={`${enlace}?imprimir=1`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn border border-border text-[13px] font-semibold"><FileDown size={14} /> PDF</a>
               <button onClick={() => copiar(mensaje, 'Mensaje copiado')} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn border border-border text-[13px] font-semibold"><Copy size={14} /> Mensaje de WhatsApp</button>

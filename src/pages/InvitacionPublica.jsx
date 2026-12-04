@@ -7,6 +7,9 @@
  *                 pasan por aquí, porque un PDF no puede avisar de nada. Los de
  *                 los videos y la agenda se quedan en esta página y los abren.
  *
+ *   ?revision=1   el enlace para mandarse entre el equipo: no registra nada y la
+ *                 agenda es de muestra, sin importar en qué equipo se abra.
+ *
  * Lo que hace el equipo no cuenta: si hay una sesión de FlowHub abierta en este
  * navegador, no se registra, y se avisa arriba.
  */
@@ -31,6 +34,7 @@ export default function InvitacionPublica() {
   const [q] = useSearchParams()
   const imprimir = q.get('imprimir') === '1'
   const ir = q.get('ir')
+  const revision = q.get('revision') === '1'
   const [inv, setInv] = useState(null)
   const [error, setError] = useState('')
   const [equipo, setEquipo] = useState(false)
@@ -38,7 +42,7 @@ export default function InvitacionPublica() {
   const pagina = useRef(null)
 
   const evento = async (tipo, detalle) => {
-    if (imprimir || orgId === 'muestra' || auth.currentUser) return
+    if (imprimir || revision || orgId === 'muestra' || auth.currentUser) return
     // keepalive: el aviso sale aunque la página se cierre al seguir el enlace.
     await fetch('/.netlify/functions/invitacion', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -97,13 +101,18 @@ export default function InvitacionPublica() {
   return (
     <div ref={pagina} className="min-h-screen bg-[#f5f5f7] sm:py-10 print:bg-white print:py-0">
       <style>{CSS_IMPRESION}</style>
-      {equipo && !imprimir && (
+      {revision && (
+        <p className="no-imprimir mx-auto mb-4 max-w-[820px] rounded-xl bg-amber-100 px-4 py-2.5 text-[13px] text-amber-900">
+          Enlace de revisión: nada de lo que hagas aquí se registra. Al médico mándale el otro enlace.
+        </p>
+      )}
+      {equipo && !revision && !imprimir && (
         <p className="no-imprimir mx-auto mb-4 max-w-[820px] rounded-xl bg-amber-100 px-4 py-2.5 text-[13px] text-amber-900">
           La estás viendo como equipo: tus clics no suman. Para probar el registro, abre el enlace en una ventana de incógnito.
         </p>
       )}
       <div className="mx-auto max-w-[820px] sm:rounded-3xl overflow-hidden shadow-[0_8px_40px_rgba(0,0,0,0.08)] print:shadow-none print:rounded-none">
-        <InvitacionDoc inv={inv} onEvento={evento} rastreo={imprimir ? `${window.location.origin}/invitacion/${orgId}/${id}` : ''} abrir={ir} agenda={orgId === 'muestra' ? null : { orgId, id }} />
+        <InvitacionDoc inv={inv} onEvento={evento} rastreo={imprimir ? `${window.location.origin}/invitacion/${orgId}/${id}` : ''} abrir={ir} agenda={orgId === 'muestra' || revision ? null : { orgId, id }} />
       </div>
     </div>
   )

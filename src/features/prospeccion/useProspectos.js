@@ -1,7 +1,7 @@
 /* Datos de la base de prospección. Ver src/lib/prospeccion.js para el porqué. */
 import { useEffect, useState } from 'react'
 import {
-  addDoc, collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query,
+  addDoc, collection, deleteField, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query,
   runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch,
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
@@ -242,6 +242,72 @@ export async function marcarInvitacion(orgId, inv, p, estado, uid) {
   } catch (e) {
     throw new Error(`La invitación quedó marcada, pero no se movió en el embudo: ${e.message}`)
   }
+}
+
+/** Aceptar a varios de una vez. */
+export async function aceptarProspectos(orgId, ids) {
+  for (let i = 0; i < ids.length; i += 400) {
+    const lote = writeBatch(db)
+    ids.slice(i, i + 400).forEach(id => lote.update(doc(col(orgId), id), { revision: 'aceptado', motivo: '' }))
+    await lote.commit()
+  }
+}
+
+/* Regresa a un médico al punto de partida: pendiente, fuera del embudo, sin la
+ * demo que se agendó desde su invitación y con los conteos en cero. Su
+ * investigación y su invitación se quedan. Con `borrar`, también se van ellas.
+ *
+ * Si ya hay una conversación o una oportunidad en su lead, no se toca nada: eso
+ * es trabajo de venta y se decide en el Pipeline. */
+export async function reiniciarProspecto(orgId, id, { borrar = false } = {}) {
+  const org = (...r) => collection(db, 'organizations', orgId, ...r)
+  const refP = doc(col(orgId), id)
+  const [ficha, invs] = await Promise.all([getDoc(refP), getDocs(query(org('invitaciones'), where('prospectoId', '==', id)))])
+  const leadId = ficha.data()?.leadId
+  const refs = []
+  if (leadId) {
+    const [charla, oportunidades, notas, actividades, puntos, avisos] = await Promise.all([
+      getDocs(query(org('leads', leadId, 'conversations'), limit(1))),
+      getDocs(query(org('leads', leadId, 'opportunities'), limit(1))),
+      getDocs(org('leads', leadId, 'interactions')),
+      getDocs(org('leads', leadId, 'activities')),
+      getDocs(org('leads', leadId, 'score_events')),
+      getDocs(query(org('alerts'), where('leadId', '==', leadId))),
+    ])
+    if (!charla.empty || !oportunidades.empty) throw new Error('Su lead ya tiene conversación u oportunidades. Revísalo en el Pipeline.')
+    refs.push(...[notas, actividades, puntos, avisos].flatMap(s => s.docs.map(d => d.ref)), doc(org('leads'), leadId))
+  }
+
+  const deInvitacion = await Promise.all(invs.docs.map(d => getDocs(query(org('appointments'), where('invitacionId', '==', d.id)))))
+  const delLead = leadId ? (await getDocs(query(org('appointments'), where('leadId', '==', leadId)))).docs : []
+  const citas = new Map([...deInvitacion.flatMap(s => s.docs), ...delLead].map(d => [d.id, d]))
+  // Primero Google: si falla, la cita sigue en FlowHub y se puede reintentar.
+  for (const c of citas.values()) {
+    const { googleEventId, googleCalendarId } = c.data()
+    if (googleEventId) {
+      const r = await fetch('/.netlify/functions/google-event', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'delete', orgId, googleEventId, googleCalendarId: googleCalendarId || '' }),
+      })
+      if (!r.ok) throw new Error('No se pudo quitar su demo de Google Calendar. Intenta de nuevo.')
+    }
+    refs.push(c.ref)
+  }
+
+  const lote = writeBatch(db)
+  refs.forEach(r => lote.delete(r))
+  if (borrar) {
+    invs.docs.forEach(d => lote.delete(d.ref))
+    lote.delete(refP)
+  } else {
+    const nada = Object.fromEntries(['enviadaEn', 'respondioEn', 'primeraVistaEn', 'ultimaVistaEn', 'ultimoClicEn', 'demo'].map(k => [k, deleteField()]))
+    invs.docs.forEach(d => lote.update(d.ref, { ...nada, enviada: false, respondio: false, vistas: 0, clics: {}, recorrido: [] }))
+    lote.update(refP, {
+      revision: 'pendiente', motivo: 'Se reinició', actualizadoEn: serverTimestamp(),
+      ...Object.fromEntries(['leadId', 'pipelineId', 'pasadoEn', 'pasadoPor'].map(k => [k, deleteField()])),
+    })
+  }
+  await lote.commit()
 }
 
 export async function leerProspecto(orgId, id) {
