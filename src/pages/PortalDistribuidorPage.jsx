@@ -1372,7 +1372,7 @@ export default function PortalDistribuidorPage() {
               </div>
               <div className="p-grid-3">
                 {[
-                  { iconBg: 'var(--green-light)', icon: <MessageCircle size={24} color="var(--green)" />, title: 'WhatsApp directo', desc: 'Escríbenos al +1 956 476 0388. Respuesta en menos de 2 horas en días hábiles.', btn: 'Abrir WhatsApp', href: 'https://wa.me/19564760388' },
+                  { iconBg: 'var(--green-light)', icon: <MessageCircle size={24} color="var(--green)" />, title: 'WhatsApp directo', desc: 'Escríbenos al +1 502 660 0025. Respuesta en menos de 2 horas en días hábiles.', btn: 'Abrir WhatsApp', href: 'https://wa.me/15026600025' },
                   { iconBg: 'var(--blue-light)', icon: <Calendar size={24} color="var(--blue)" />, title: 'Agendar sesión', desc: 'Reserva una videollamada de 30 minutos con un especialista de Flow Hub.', btn: 'Agendar llamada', href: '#' },
                   { iconBg: 'var(--purple-light)', icon: <Book size={24} color="var(--purple)" />, title: 'Base de conocimiento', desc: 'Guías, tutoriales y preguntas frecuentes sobre el sistema y el programa.', btn: 'Ver artículos', href: '#' },
                 ].map((card, i) => (
