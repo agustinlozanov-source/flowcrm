@@ -15,6 +15,7 @@ import { db } from '@/lib/firebase'
 import {
   HALLAZGOS, GANCHOS, gancho as armarGancho, sugerirGancho, hallazgosDe, OPORTUNIDAD_BASE, nuevoCodigo,
   mensajeWhatsApp, waLink, PRUEBA_BASE, PROPUESTA_BASE, afirmaAlgo, PRUEBA_VIEJA,
+  ENTREGAS, asignarEntrega, mensajePrevio, mensajeSeguimiento, pasoDeEntrega,
 } from '@/lib/invitacion'
 import { subirFotoPersona } from '@/lib/fotoPersona'
 import { guardarFoto } from './useProspectos'
@@ -57,7 +58,7 @@ function Interruptor({ valor, cambiar, texto }) {
   )
 }
 
-const CONTENIDO = ['codigo', 'fecha', 'medico', 'gancho', 'costo', 'propuesta', 'prueba', 'cotizacion', 'ctas', 'asesor', 'video']
+const CONTENIDO = ['entrega', 'codigo', 'fecha', 'medico', 'gancho', 'costo', 'propuesta', 'prueba', 'cotizacion', 'ctas', 'asesor', 'video']
 
 // `foto` es de las primeras invitaciones, cuando se pegaba un enlace.
 const fotoDe = (m) => m?.photoURL || m?.foto || ''
@@ -97,6 +98,7 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, alCambiarFo
         porGancho.set(k, s)
       })
       setStats([...porGancho.values()])
+      const conEntrega = todas.docs.map(d => d.data()).filter(x => x.entrega)
 
       if (!previas.empty) {
         const t = (x) => x.data().creadaEn?.toMillis?.() || 0
@@ -104,7 +106,13 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, alCambiarFo
         const x = d.data()
         setId(d.id)
         setHallazgos([...new Set([...(x.hallazgos || []), ...hallazgosDe(p)])])
-        setEstado({ enviada: !!x.enviada, respondio: !!x.respondio, vistas: x.vistas || 0, clics: x.clics || {} })
+        setEstado({ enviada: !!x.enviada, respondio: !!x.respondio, vistas: x.vistas || 0, clics: x.clics || {}, enviadaEn: x.enviadaEn, seguimientoEn: x.seguimientoEn, llamadaEn: x.llamadaEn })
+        // Las que se armaron antes de la prueba y no se han mandado entran a ella.
+        let entrega = x.entrega
+        if (!entrega && !x.enviada) {
+          entrega = asignarEntrega(conEntrega)
+          updateDoc(d.ref, { entrega }).catch(() => {})
+        }
         // Las primeras llevaban el ingreso del médico en el texto, y una prueba
         // que decía de más: se cambian. Si se hizo sin foto, toma la de quien
         // la manda.
@@ -114,6 +122,7 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, alCambiarFo
           ...x,
           costo: /ingreso estimado/i.test(x.costo || '') ? OPORTUNIDAD_BASE : x.costo,
           prueba: PRUEBA_VIEJA.test(x.prueba || '') ? PRUEBA_BASE : x.prueba,
+          ...(entrega ? { entrega } : {}),
           asesor: { ...x.asesor, foto: x.asesor?.foto || fotoDe(autor.data()) },
         })
         return
@@ -121,6 +130,7 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, alCambiarFo
       const m = yo.data() || {}
       const sugerido = sugerirGancho(p, hallazgosDe(p), [...porGancho.values()])
       setInv({
+        entrega: asignarEntrega(conEntrega),
         codigo: nuevoCodigo(),
         fecha: new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }),
         medico: { nombre: p.nombre, foto: p.foto || '', tratamiento: p.tratamiento || '', especialidad: p.especialidad, especialidadNombre: p.especialidadNombre || '', atiende: p.atiende || '', ciudad: p.ciudad || '', estado: p.estado || '' },
@@ -218,7 +228,16 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, alCambiarFo
     cambiarEstado({ orgId, uid, inv: { id, ...estado }, prospecto: p, estado: 'enviada' })
   }
 
+  const marcar = (campo) => {
+    setEstado(s => ({ ...s, [campo]: Date.now() }))
+    updateDoc(doc(db, 'organizations', orgId, 'invitaciones', id), { [campo]: serverTimestamp() }).catch(() => {})
+  }
+
   const mensaje = enlace ? mensajeWhatsApp(inv, enlace) : ''
+  const forma = ENTREGAS[inv.entrega]
+  // En B el primer mensaje es la pregunta; la invitación va cuando contestan.
+  const primero = inv.entrega === 'previo' && !estado.respondio ? mensajePrevio(inv) : mensaje
+  const paso = pasoDeEntrega({ ...estado, entrega: inv.entrega })
   const telMedico = p.whatsapp || p.telefono || ''
   const copiar = (t, ok) => navigator.clipboard.writeText(t).then(() => toast.success(ok))
 
@@ -233,6 +252,11 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, alCambiarFo
             <p className="text-[12px] text-tertiary">
               {id ? `Ref. ${inv.codigo} · ${estado.vistas} ${estado.vistas === 1 ? 'vista' : 'vistas'}` : 'Sin guardar todavía'}
             </p>
+            {forma && (
+              <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-0.5 text-[12px] text-secondary">
+                <b className="text-primary">Prueba {forma.letra} · {forma.nombre}.</b> {forma.explica}
+              </p>
+            )}
           </div>
           <button onClick={cerrar} aria-label="Cerrar" className="p-1.5 text-tertiary hover:text-primary"><X size={20} /></button>
         </div>
@@ -371,10 +395,21 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, alCambiarFo
               <button onClick={() => copiar(`${enlace}?revision=1`, 'Enlace para el equipo copiado')} title="Para revisarla entre ustedes: no cuenta como abierta" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn border border-border text-[13px] font-semibold"><Copy size={14} /> Enlace para revisar</button>
               <a href={enlace} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn border border-border text-[13px] font-semibold"><ExternalLink size={14} /> Ver</a>
               <a href={`${enlace}?imprimir=1`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn border border-border text-[13px] font-semibold"><FileDown size={14} /> PDF</a>
-              <button onClick={() => copiar(mensaje, 'Mensaje copiado')} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn border border-border text-[13px] font-semibold"><Copy size={14} /> Mensaje de WhatsApp</button>
+              <button onClick={() => copiar(primero, 'Mensaje copiado')} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn border border-border text-[13px] font-semibold"><Copy size={14} /> {primero === mensaje ? 'Mensaje de WhatsApp' : 'Mensaje previo'}</button>
               {telMedico && (
-                <a href={waLink(telMedico, mensaje)} target="_blank" rel="noreferrer" onClick={marcarEnviada}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn bg-[#25D366] text-white text-[13px] font-bold"><MessageCircle size={14} /> Mandar por WhatsApp</a>
+                <a href={waLink(telMedico, primero)} target="_blank" rel="noreferrer" onClick={marcarEnviada}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn bg-[#25D366] text-white text-[13px] font-bold">
+                  <MessageCircle size={14} /> {inv.entrega === 'previo' ? (estado.respondio ? 'Mandar la invitación' : 'Mandar mensaje previo') : 'Mandar por WhatsApp'}
+                </a>
+              )}
+              {paso === 'seguimiento' && (telMedico
+                ? <a href={waLink(telMedico, mensajeSeguimiento(inv, enlace))} target="_blank" rel="noreferrer" onClick={() => marcar('seguimientoEn')}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn border border-amber-300 bg-amber-50 text-amber-900 text-[13px] font-bold"><MessageCircle size={14} /> Toca seguimiento</a>
+                : <button onClick={() => { copiar(mensajeSeguimiento(inv, enlace), 'Seguimiento copiado'); marcar('seguimientoEn') }}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn border border-amber-300 bg-amber-50 text-amber-900 text-[13px] font-bold"><Copy size={14} /> Toca seguimiento</button>)}
+              {paso === 'llamada' && (
+                <button onClick={() => marcar('llamadaEn')} title="Márcalo cuando ya le hayas llamado, conteste o no"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-btn border border-red-200 bg-red-50 text-red-700 text-[13px] font-bold">Toca llamar{telMedico ? ` · ${telMedico}` : ''} · Ya llamé</button>
               )}
               <span className="flex-1" />
               <EstadoInvitacion orgId={orgId} uid={uid} inv={{ id, ...estado }} prospecto={p} alCambiar={x => setEstado(s => ({ ...s, ...x }))} />

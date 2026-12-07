@@ -195,6 +195,101 @@ export function mensajeWhatsApp(inv, enlace) {
   ].join('\n')
 }
 
+/* La prueba de entrega: cómo llega la invitación. Se prueban dos formas a la
+ * vez, médico por médico, para que la diferencia sea del método y no de la
+ * semana. La llamada no es una forma: es el último intento de las dos.
+ *  - directa: el primer mensaje ya lleva el enlace.
+ *  - previo: primero se pregunta si se la pueden mandar; el enlace va cuando
+ *    contestan.
+ * Cada invitación guarda `entrega`; las que se mandaron antes de la prueba no
+ * la tienen y no cuentan. */
+export const ENTREGAS = {
+  directa: { letra: 'A', nombre: 'Directa', explica: 'El primer mensaje lleva el enlace.' },
+  previo: { letra: 'B', nombre: 'Mensaje previo', explica: 'Primero se pregunta. El enlace va cuando contesten.' },
+}
+
+/** La forma para una invitación nueva: la que lleva menos, para que las dos
+ *  avancen parejas; si van empatadas, al azar. */
+export function asignarEntrega(invs = []) {
+  const n = { directa: 0, previo: 0 }
+  for (const x of invs) if (n[x.entrega] !== undefined) n[x.entrega]++
+  if (n.directa !== n.previo) return n.directa < n.previo ? 'directa' : 'previo'
+  return Math.random() < 0.5 ? 'directa' : 'previo'
+}
+
+// «la Dra. López», «el Dr. Pérez»; sin título, el nombre tal cual.
+const conArticulo = (t) => (/^Dra\./.test(t) ? `la ${t}` : /^Dr\./.test(t) ? `el ${t}` : t)
+
+/** El primer mensaje de la forma B. Sin enlace: casi siempre lo lee quien
+ *  lleva el teléfono del consultorio, y una pregunta se contesta más fácil que
+ *  un enlace de un número desconocido. */
+export function mensajePrevio(inv) {
+  const a = inv.asesor || {}
+  const quien = conArticulo(trato(inv.medico?.nombre, inv.medico?.tratamiento)) || 'el doctor'
+  return `Buenos días. Soy ${a.nombre || 'parte del equipo'}, de Flow Hub. Preparé una invitación personalizada para ${quien}, para mostrarle cómo responder y dar seguimiento a sus pacientes por WhatsApp. ¿Se la puedo enviar por aquí?`
+}
+
+/** El seguimiento del día 3, a quien no ha respondido. Respeta la forma: en B
+ *  se vuelve a preguntar, sin enlace. */
+export function mensajeSeguimiento(inv, enlace) {
+  const a = inv.asesor || {}
+  const t = trato(inv.medico?.nombre, inv.medico?.tratamiento)
+  if (inv.entrega === 'previo') {
+    return `Buen día. Soy ${a.nombre || 'parte del equipo'}, de Flow Hub. Hace unos días les escribí por la invitación que preparé para ${conArticulo(t) || 'el doctor'}. ¿Se la puedo compartir por aquí?`
+  }
+  return [
+    `${t || 'Doctor'}, buen día. Le comparto de nuevo el diagnóstico que le preparé: ${enlace}`,
+    '',
+    'Si le hace sentido, desde ahí mismo puede elegir un horario de 30 minutos para verlo juntos.',
+  ].join('\n')
+}
+
+const DIA = 86400000
+/** Días hábiles completos entre dos momentos (de lunes a viernes). */
+export function diasHabiles(desde, hasta = Date.now()) {
+  let n = 0
+  const d = new Date(desde)
+  d.setHours(0, 0, 0, 0)
+  const fin = new Date(hasta)
+  fin.setHours(0, 0, 0, 0)
+  while (d < fin) {
+    d.setTime(d.getTime() + DIA)
+    if (d.getDay() !== 0 && d.getDay() !== 6) n++
+  }
+  return n
+}
+
+const msDe = (t) => (typeof t === 'number' ? t : t?.toMillis?.() || 0)
+
+/** Qué le toca a una invitación enviada que no ha tenido respuesta:
+ *  día 3 seguimiento por WhatsApp, día 6 llamada. Null si no toca nada. */
+export function pasoDeEntrega(inv, ahora = Date.now()) {
+  if (!inv?.enviada || inv.respondio || !inv.entrega) return null
+  const desde = msDe(inv.enviadaEn)
+  if (!desde) return null
+  const dias = diasHabiles(desde, ahora)
+  if (dias >= 5) return inv.llamadaEn ? null : 'llamada'
+  if (dias >= 2) return inv.seguimientoEn ? null : 'seguimiento'
+  return null
+}
+
+/** La comparación de las dos formas: de cada una, cuántas se mandaron y de
+ *  ésas cuántas respondieron, abrieron y agendaron. */
+export function resumenEntregas(invs = []) {
+  const r = Object.fromEntries(Object.keys(ENTREGAS).map(k => [k, { enviadas: 0, respondieron: 0, abrieron: 0, demos: 0, seguimiento: 0, llamada: 0 }]))
+  for (const x of invs) {
+    const s = r[x.entrega]
+    if (!s || !x.enviada) continue
+    s.enviadas++
+    if (x.respondio) s.respondieron++
+    if (x.vistas > 0) s.abrieron++
+    if (x.demo) s.demos++
+    const paso = pasoDeEntrega(x)
+    if (paso) s[paso]++
+  }
+  return r
+}
+
 /* La prueba. Habla de la industria médica en general y nunca nombra a un
  * cliente: los casos con nombre se cuentan en la conversación, cuando alguien
  * pregunta y el cliente ya lo autorizó. Es un texto editable en cada

@@ -13,6 +13,7 @@ import { Plus, Upload, Search, Users, CheckCircle2, Clock, XCircle, ArrowRightCi
 import EditorInvitacion from '@/features/prospeccion/EditorInvitacion'
 import EstadoInvitacion from '@/features/prospeccion/EstadoInvitacion'
 import Interes from '@/features/prospeccion/Interes'
+import PruebaEntrega, { FormaDe } from '@/features/prospeccion/PruebaEntrega'
 import Campo from '@/features/prospeccion/Campo'
 import Perfil from '@/features/prospeccion/Perfil'
 import Atencion from '@/features/prospeccion/Atencion'
@@ -251,6 +252,8 @@ export default function Prospeccion() {
         </div>
       )}
 
+      <PruebaEntrega invitaciones={Object.values(invitaciones)} />
+
       {/* Filtros */}
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <label className="flex items-center gap-2 flex-1 min-w-[220px] bg-surface border border-border rounded-btn px-3 py-2">
@@ -387,6 +390,7 @@ export default function Prospeccion() {
                     <div className="mt-1.5 flex items-center gap-1.5">
                       <EstadoInvitacion orgId={orgId} uid={user?.uid} inv={invitaciones[p.id]} prospecto={{ ...p, especialidadNombre: nombreEsp(p.especialidad) }} />
                       <Interes inv={invitaciones[p.id]} />
+                      <FormaDe inv={invitaciones[p.id]} />
                     </div>
                   )}
                 </td>
