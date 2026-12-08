@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, useLocation, Outlet } from 'react-router-dom'
-import { Sun, Moon, LogOut, Shield } from 'lucide-react'
+import { Sun, Moon, LogOut, Shield, Presentation } from 'lucide-react'
 import { signOut } from 'firebase/auth'
 import { auth, db } from '@/lib/firebase'
 import { doc, onSnapshot } from 'firebase/firestore'
@@ -16,6 +16,7 @@ import { ROUTES, esRediseñada } from '@/features/crm-v2/routes'
 import { tieneExtra } from '@/lib/addons'
 import { useDemo } from '@/features/demo/useDemo'
 import GuiaDemo from '@/features/demo/GuiaDemo'
+import Presentacion from '@/features/demo/Presentacion'
 import '@/features/crm-v2/crm-v2.css'
 
 const NAV_SECTIONS = [
@@ -298,12 +299,17 @@ export default function AppLayout() {
         onSelectPipeline={id => { setActivePipelineId?.(id); navigate('/pipeline') }}
         onNewPipeline={nuevoPipeline}
         arriba={puedeDemo && (
-          <button
-            className="demo-boton" role="switch" aria-checked={enDemo} aria-label="Modo demo"
-            title="Modo demo" onClick={() => ponerDemo(!demoEncendido)}
-          >
-            <i />{!collapsed && 'Modo demo'}
-          </button>
+          <>
+            <button
+              className="demo-boton" role="switch" aria-checked={enDemo} aria-label="Modo demo"
+              title="Modo demo" onClick={() => ponerDemo(!demoEncendido)}
+            >
+              <i />{!collapsed && 'Modo demo'}
+            </button>
+            <a className="demo-presentar" href="/presentar" target="fh-presentador" title="Abrir el guion de quien presenta en otra pestaña">
+              <Presentation size={14} />{!collapsed && 'Presentar'}
+            </a>
+          </>
         )}
         badge={isAdmin ? <><Shield size={11} /> Administrador</> : null}
         user={{
@@ -337,6 +343,9 @@ export default function AppLayout() {
         </main>
         {enDemo && <GuiaDemo />}
       </div>
+
+      {/* Las láminas de la presentación, encima de todo, cuando toca una. */}
+      {puedeDemo && <Presentacion />}
 
       {/* En demo estorba: el botón flotante cae encima de la guía. */}
       {!enDemo && <SupportChat />}

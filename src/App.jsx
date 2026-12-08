@@ -30,6 +30,8 @@ import Trafficker from '@/pages/Trafficker'
 import Scorecard from '@/pages/Scorecard'
 import Prospeccion from '@/pages/Prospeccion'
 import InvitacionPublica from '@/pages/InvitacionPublica'
+import Presentador from '@/features/demo/Presentador'
+import { MuestraLaminas, MuestraPantalla } from '@/features/demo/Muestra'
 import LandingPages from '@/pages/LandingPages'
 import Inbox from '@/pages/Inbox'
 import ClientPortal from '@/pages/ClientPortal'
@@ -67,6 +69,9 @@ export default function App() {
         {/* Preview de componentes del rediseño del pipeline (Fase 1).
             Fuera del layout del CRM a propósito: es tema oscuro y aislado. */}
         <Route path="/dev/pipeline-components" element={<ComponentsPreview />} />
+        {import.meta.env.DEV && <Route path="/dev/laminas" element={<MuestraLaminas />} />}
+        {import.meta.env.DEV && <Route path="/dev/presentar" element={<Presentador />} />}
+        {import.meta.env.DEV && <Route path="/dev/pantalla" element={<MuestraPantalla />} />}
         <Route path="/pipeline-v2" element={<Navigate to="/pipeline" replace />} />
         <Route path="/reuniones-v2" element={<ReunionesV2 />} />
         <Route path="/inbox-v2" element={<InboxV2 />} />
@@ -85,6 +90,10 @@ export default function App() {
             <PortalDistribuidorPage />
           </ProtectedRoute>
         } />
+
+        {/* La pestaña de quien presenta el demo: fuera del marco de la app,
+            para que el guion tenga toda la pantalla. */}
+        <Route path="/presentar" element={<ProtectedRoute><Presentador /></ProtectedRoute>} />
 
         {/* Protected app */}
         <Route

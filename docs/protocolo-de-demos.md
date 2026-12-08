@@ -66,8 +66,27 @@ pantalla real. Los pacientes de ejemplo se renuevan solos una vez al día; el bo
 de la flecha los deja como nuevos antes de una demo. Los que escribieron de verdad
 al número de demo no se tocan.
 
-Construido el 3 de diciembre: Inbox y Pipeline. Siguen Reuniones, Scorecard y el
-guion de quien presenta. Se agrega en `src/features/demo/recorrido.js`.
+Construido el 3 de diciembre: Inbox y Pipeline. Siguen Reuniones y Scorecard. Se
+agrega en `src/features/demo/recorrido.js`.
+
+### La presentación (8 de diciembre)
+
+El demo para médicos completo, con sus nueve momentos, vive en el mismo CRM. Debajo
+del interruptor está «Presentar», que abre `/presentar` en otra pestaña:
+
+- **La pestaña de quien presenta** trae el guion del momento en curso, ya con el
+  trato y el consultorio del médico. Los datos se traen pegando el enlace de su
+  invitación (Prospección vive en otra cuenta) o se llenan a mano. Ahí se anotan
+  las respuestas de la conversación, se marca la fase y se eligen el arranque, el
+  plan y la fecha.
+- **La pestaña que se comparte** es la app con el modo demo. En los momentos de
+  conversación muestra láminas a pantalla completa y en el demo pasa sola a las
+  pantallas reales. Las dos pestañas avanzan juntas.
+
+El guion es copia del documento «El demo de Flow Hub · Estructura y primer guion»:
+si cambia allá, se cambia en `src/features/demo/secuencia.js`, igual que los precios
+si cambian en el Catálogo. En desarrollo, `/dev/laminas`, `/dev/presentar` y
+`/dev/pantalla` sirven para revisarla sin sesión.
 
 ## Las tres plantillas
 

@@ -12,6 +12,7 @@ import { useAuthStore } from '@/store/authStore'
 import { useDemo } from './useDemo'
 import { RECORRIDO } from './recorrido'
 import { prepararEjemplos } from './pacientes'
+import { usePresentacion } from './usePresentacion'
 
 /** Sigue al elemento señalado. Se mide en cada cuadro porque las columnas se
  *  desplazan, la lista llega tarde y los paneles se abren. */
@@ -69,6 +70,11 @@ export default function GuiaDemo() {
   const n = Math.min(punto, RECORRIDO.length - 1)
   const p = RECORRIDO[n]
   const abrir = (i) => { irA(i); navigate(RECORRIDO[i].ruta + (RECORRIDO[i].busca || '')) }
+  /* Durante la presentación, los botones de la guía mueven la presentación:
+   * así se puede avanzar desde la pestaña que se comparte, y después del
+   * último punto siguen las láminas del cierre. */
+  const presentando = usePresentacion(s => s.activa)
+  const moverPresentacion = usePresentacion(s => s.mover)
 
   useEffect(() => {
     if (!org?.id || !user?.uid) return
@@ -112,11 +118,11 @@ export default function GuiaDemo() {
         {p.prueba && <p className="demo-guia__prueba">{p.prueba}</p>}
       </div>
       <div className="demo-guia__nav">
-        <button className="pv2-btn pv2-btn--primary" onClick={() => abrir(ultimo ? 0 : n + 1)}>
-          {ultimo ? 'Volver a empezar' : 'Siguiente'}
+        <button className="pv2-btn pv2-btn--primary" onClick={() => (presentando ? moverPresentacion(1) : abrir(ultimo ? 0 : n + 1))}>
+          {ultimo && !presentando ? 'Volver a empezar' : 'Siguiente'}
         </button>
         <div>
-          <button className="pv2-btn" disabled={n === 0} onClick={() => abrir(n - 1)}>Atrás</button>
+          <button className="pv2-btn" disabled={n === 0 && !presentando} onClick={() => (presentando ? moverPresentacion(-1) : abrir(n - 1))}>Atrás</button>
           <button className="pv2-btn" onClick={() => preparar(true)} title="Dejar los pacientes de ejemplo como al principio" aria-label="Reiniciar los pacientes de ejemplo">
             <RotateCcw size={13} />
           </button>

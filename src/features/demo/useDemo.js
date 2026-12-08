@@ -18,3 +18,10 @@ export const useDemo = create((set) => ({
   },
   irA: (punto) => { guardar('fh-demo-punto', String(punto)); set({ punto }) },
 }))
+
+/* La pestaña de quien presenta enciende el modo demo en la que ve el médico. */
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'fh-demo') useDemo.setState({ activo: e.newValue === '1', punto: 0, recien: e.newValue === '1' })
+  })
+}

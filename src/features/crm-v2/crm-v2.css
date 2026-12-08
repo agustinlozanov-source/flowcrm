@@ -1562,6 +1562,13 @@
 .demo-boton[aria-checked="true"] i { background: var(--teal); }
 .demo-boton[aria-checked="true"] i::after { left: 14px; }
 
+.demo-presentar {
+  display: flex; align-items: center; gap: 10px; margin: -4px 12px 8px; padding: 6px 10px; border-radius: 8px;
+  font-size: 13px; color: var(--text-secondary); text-decoration: none;
+}
+.demo-presentar:hover { background: var(--card-hover); color: var(--text); }
+.pv2-sidebar--collapsed .demo-presentar { margin: 0 auto 8px; padding: 6px; justify-content: center; }
+
 .demo-marco {
   position: fixed; top: 0; left: 0; z-index: 80; pointer-events: none; display: none;
   border: 3px solid #1AAB99; border-radius: 12px; box-shadow: 0 0 0 4px rgba(26, 171, 153, .22);
