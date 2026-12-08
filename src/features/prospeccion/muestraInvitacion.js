@@ -9,6 +9,12 @@ export default {
   fecha: '2 de diciembre de 2026',
   medico,
   gancho: gancho('sin_seguimiento', medico),
+  google: { incluir: true, fecha: '8 de diciembre de 2026', puntos: [
+    { texto: 'Su consultorio tiene 4.8 de 5 en Google, con 212 reseñas de sus pacientes.', tipo: 'fuerte', usar: true },
+    { texto: 'En su sitio no se puede agendar una cita en línea.', tipo: 'pendiente', usar: true },
+    { texto: 'En celular, su sitio tarda 7.4 segundos en mostrarse. Buena parte de quien espera tanto se va antes.', tipo: 'pendiente', usar: true },
+    { texto: 'Su sitio no tiene un botón para escribirle por WhatsApp.', tipo: 'pendiente', usar: false },
+  ] },
   costo: OPORTUNIDAD_BASE,
   propuesta: PROPUESTA_BASE,
   prueba: PRUEBA_BASE,

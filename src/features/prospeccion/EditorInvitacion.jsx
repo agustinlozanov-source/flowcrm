@@ -21,6 +21,7 @@ import { subirFotoPersona } from '@/lib/fotoPersona'
 import { guardarFoto } from './useProspectos'
 import FotoMedico from './FotoMedico'
 import InvitacionDoc from './InvitacionDoc'
+import { EditorGoogle, useInterruptorGoogle } from './GoogleEnInvitacion'
 import EstadoInvitacion, { cambiarEstado } from './EstadoInvitacion'
 
 const idAleatorio = () => Array.from(crypto.getRandomValues(new Uint8Array(15)), b => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 57]).join('')
@@ -58,7 +59,7 @@ function Interruptor({ valor, cambiar, texto }) {
   )
 }
 
-const CONTENIDO = ['entrega', 'codigo', 'fecha', 'medico', 'gancho', 'costo', 'propuesta', 'prueba', 'cotizacion', 'ctas', 'asesor', 'video']
+const CONTENIDO = ['entrega', 'codigo', 'fecha', 'medico', 'gancho', 'google', 'costo', 'propuesta', 'prueba', 'cotizacion', 'ctas', 'asesor', 'video']
 
 // `foto` es de las primeras invitaciones, cuando se pegaba un enlace.
 const fotoDe = (m) => m?.photoURL || m?.foto || ''
@@ -153,6 +154,8 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, alCambiarFo
   }, [orgId, uid, p.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const sugerencia = useMemo(() => sugerirGancho(p, hallazgos, stats), [p, hallazgos, stats])
+  const cambiarGoogle = (fn) => setInv(x => ({ ...x, google: fn(x.google) }))
+  const interruptorGoogle = useInterruptorGoogle({ orgId, p, google: inv?.google, cambiar: cambiarGoogle })
 
   if (!inv) {
     return <div className="fixed inset-0 z-[60] grid place-items-center bg-black/40 text-white text-[14px]">Preparando la invitación…</div>
@@ -306,6 +309,13 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, alCambiarFo
               <Campo etiqueta="La oportunidad (opcional)" ayuda="Nunca pongas aquí su ingreso: es un dato interno para saber si es candidato. Déjalo vacío para no mostrarlo.">
                 <textarea className="input min-h-[64px]" value={inv.costo || ''} onChange={campo('costo')} />
               </Campo>
+            </Bloque>
+
+            <Bloque titulo="Su consultorio en Google (opcional)" interruptor={
+              <Interruptor texto={interruptorGoogle.consultando ? 'Consultando…' : 'Incluir'} valor={!!inv.google?.incluir}
+                cambiar={v => interruptorGoogle.alternar(v).catch(e => toast.error(e.message))} />
+            }>
+              <EditorGoogle orgId={orgId} p={p} google={inv.google} cambiar={cambiarGoogle} />
             </Bloque>
 
             <Bloque titulo="3. La propuesta y la prueba">

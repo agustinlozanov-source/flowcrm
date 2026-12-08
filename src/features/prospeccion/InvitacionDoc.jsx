@@ -17,6 +17,7 @@ import { PILARES, PRUEBA_BASE, PRUEBA_VIEJA, VENTAJAS, afirmaAlgo, enlacesDe, tr
 import { nombreEspecialidad } from '@/lib/prospeccion'
 import VideosFlowHub from './VideosFlowHub'
 import AgendarDemo from './AgendarDemo'
+import { SeccionGoogle } from './GoogleEnInvitacion'
 
 const DEGRADADO = 'linear-gradient(110deg, #1aab99, #0066ff, #3533cd)'
 const TITULAR = { fontFamily: "'Plus Jakarta Sans', Inter, Arial, sans-serif" }
@@ -142,6 +143,8 @@ export default function InvitacionDoc({ inv, onEvento, rastreo, abrir, agenda })
           <h2 className="text-[27px] sm:text-[34px] font-extrabold leading-[1.12] tracking-tight" style={TITULAR}>{inv.gancho?.titulo}</h2>
           <p className="mt-4 text-[16.5px] leading-relaxed text-[#3a3a3c]">{inv.gancho?.texto}</p>
         </section>
+
+        <SeccionGoogle google={inv.google} Seccion={Seccion} TITULAR={TITULAR} />
 
         {inv.costo && (
           <Seccion Icono={TrendingUp} titulo="La oportunidad">

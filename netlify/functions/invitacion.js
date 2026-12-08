@@ -23,7 +23,7 @@ const responder = (statusCode, datos) => ({
 const valido = (s) => /^[A-Za-z0-9_-]{6,64}$/.test(String(s || ''))
 
 // Solo lo que se pinta. Ni notas internas, ni quién la creó, ni los conteos.
-const PUBLICO = ['codigo', 'fecha', 'medico', 'gancho', 'costo', 'propuesta', 'prueba', 'cotizacion', 'ctas', 'asesor', 'video']
+const PUBLICO = ['codigo', 'fecha', 'medico', 'gancho', 'google', 'costo', 'propuesta', 'prueba', 'cotizacion', 'ctas', 'asesor', 'video']
 
 const EVENTOS = ['vista', 'leyo', 'ventaja', 'sitio', 'linkedin', 'correo', 'video', 'institucional', 'asesor', 'agente']
 // El paso a paso se corta aquí: la página es pública y el documento no puede
@@ -44,6 +44,8 @@ exports.handler = async (event) => {
       if (/ingreso estimado/i.test(d.costo || '')) d.costo = null
       // Y la primera versión de la prueba decía más de lo que pasó.
       if (/sin gastar un peso más en anuncios/i.test(d.prueba || '')) d.prueba = null
+      // De Google, solo los puntos que el equipo eligió mostrar.
+      d.google = d.google?.incluir ? { incluir: true, fecha: d.google.fecha || '', puntos: (d.google.puntos || []).filter(x => x.usar).map(x => ({ texto: String(x.texto || ''), tipo: x.tipo, usar: true })) } : null
       return responder(200, Object.fromEntries(PUBLICO.map(k => [k, d[k] ?? null])))
     }
 

@@ -19,7 +19,7 @@ import toast from 'react-hot-toast'
 import { Search, MapPin, Star, ExternalLink, Loader2, Check, X, Globe } from 'lucide-react'
 import { auth } from '@/lib/firebase'
 
-async function pedir(orgId, accion, datos) {
+export async function pedirGoogle(orgId, accion, datos) {
   const u = auth.currentUser
   if (!u) throw new Error('No hay sesión iniciada')
   const token = await u.getIdToken()
@@ -55,17 +55,17 @@ export default function CompletarGoogle({ orgId, p, especialidad, aplicar }) {
 
   const buscar = async () => {
     setBuscando(true); setError(''); setDetalle(null)
-    try { setLugares((await pedir(orgId, 'buscar', { consulta })).lugares) } catch (e) { setError(e.message) }
+    try { setLugares((await pedirGoogle(orgId, 'buscar', { consulta })).lugares) } catch (e) { setError(e.message) }
     setBuscando(false)
   }
 
   const elegir = async (placeId) => {
     setCargando(true); setError(''); setVel(undefined)
     try {
-      const d = await pedir(orgId, 'detalle', { placeId })
+      const d = await pedirGoogle(orgId, 'detalle', { placeId })
       setDetalle(d)
       if (d.sitio?.abre) {
-        pedir(orgId, 'velocidad', { sitio: d.lugar.sitio }).then(r => setVel(r.velocidad)).catch(() => setVel(null))
+        pedirGoogle(orgId, 'velocidad', { sitio: d.lugar.sitio }).then(r => setVel(r.velocidad)).catch(() => setVel(null))
       } else setVel(null)
     } catch (e) { setError(e.message) }
     setCargando(false)
