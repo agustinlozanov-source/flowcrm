@@ -53,6 +53,11 @@
   schedule = "0 * * * *"
   timeout = 26
 
+# Completar la ficha de un médico con Google: Maps, su sitio y PageSpeed.
+# PageSpeed solo tarda de 10 a 40 segundos.
+[functions."prospecto-google"]
+  timeout = 26
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

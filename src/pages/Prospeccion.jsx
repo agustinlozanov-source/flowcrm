@@ -18,6 +18,7 @@ import Campo from '@/features/prospeccion/Campo'
 import Perfil from '@/features/prospeccion/Perfil'
 import Atencion from '@/features/prospeccion/Atencion'
 import FotoMedico from '@/features/prospeccion/FotoMedico'
+import CompletarGoogle from '@/features/prospeccion/CompletarGoogle'
 import { atencionDe, duracion, nivelNecesidad } from '@/lib/atencion'
 import { PROMPT_DOCTORALIA, promptSep, sinCedula } from '@/lib/promptsProspeccion'
 import { filasDe, esDeSep, completar, fichaDe, leerPegado } from '@/lib/pegarMedicos'
@@ -612,6 +613,8 @@ function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos
             </div>
           </Campo>
         </section>
+
+        <CompletarGoogle orgId={orgId} p={p} especialidad={nombreEsp(p.especialidad)} aplicar={(cambio) => setP(x => ({ ...x, ...cambio }))} />
 
         <section className="grid gap-3 md:grid-cols-2">
           <Campo etiqueta="Dónde atiende" ayuda="Clínica, hospital o consultorio." ancho="md:col-span-2"><Entrada valor={p.atiende} cambiar={set('atiende')} /></Campo>
