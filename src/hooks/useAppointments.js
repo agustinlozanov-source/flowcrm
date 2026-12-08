@@ -211,6 +211,9 @@ export function useAppointments() {
       doc(db, 'organizations', orgId, 'appointments', appointmentId),
       {
         status: 'completed',
+        /* Con resultado hubo cita, y queda marcada como asistida. Menos al
+           reagendar: casi siempre es porque no contestó. */
+        ...(outcome !== 'rescheduled' ? { attended: true, attendedAt: serverTimestamp() } : {}),
         outcome,
         outcomeNotes: outcomeNotes || '',
         paymentDate: paymentDate || null,

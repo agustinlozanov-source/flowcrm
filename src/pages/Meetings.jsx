@@ -983,7 +983,7 @@ export default function Meetings() {
                 </button>
               </div>
             ) : (
-              <div className="max-w-3xl flex flex-col gap-3">
+              <div className="max-w-3xl flex flex-col gap-3" data-guia="lista-citas">
                 {filteredAppointments.map(a => (
                   <AppointmentCard key={a.id} appointment={a}
                     lead={leads.find(l => l.id === a.leadId)}

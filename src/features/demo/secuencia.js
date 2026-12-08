@@ -271,20 +271,47 @@ export const PASOS = [
     ],
   },
   {
-    momento: 7,
+    momento: 7, recorrido: punto('Primero, quien está esperando'),
     guion: [
-      ['hace', 'Estas pantallas todavía no tienen guía en el modo demo: ábrelas tú desde la barra lateral de la pestaña que compartes.'],
-      ['titulo', 'Lo que hay que hacer hoy · Actividad, y luego Reuniones'],
-      ['dice', '¿Y quién les llama? Su equipo, con esta pantalla. Cuando su recepción llega en la mañana, aquí ve qué toca hoy: primero, los pacientes que están esperando respuesta; después, las llamadas pendientes. Cada uno con su botón para escribir o marcar. Y usted ve, en cualquier momento, qué está pendiente y de quién.'],
-      ['dice', 'Las citas que agenda el agente caen directo en el calendario.'],
-      ['titulo', 'Cómo se mide · Scorecard'],
+      ['titulo', 'Lo que hay que hacer hoy'],
+      ['dice', '¿Y quién les llama? Su equipo, con esta pantalla. Hasta arriba están los pacientes que están esperando respuesta: Jorge pidió hablar con una persona, el agente se hizo a un lado, y mientras nadie le conteste, aquí se queda.'],
+    ],
+  },
+  {
+    momento: 7, recorrido: punto('Lo que su equipo tiene que hacer hoy'),
+    guion: [
+      ['dice', 'Después, las llamadas y los mensajes pendientes. Cuando su recepción llega en la mañana, aquí ve qué toca hoy, cada uno con su botón para escribir o marcar. Y usted ve, en cualquier momento, qué está pendiente y de quién.'],
+    ],
+  },
+  {
+    momento: 7, recorrido: punto('Las citas que agenda'),
+    guion: [
+      ['dice', 'Las citas que agenda el agente caen directo en el calendario. La de Carmen la agendó en la noche, con sus indicaciones.'],
+    ],
+  },
+  {
+    momento: 7, recorrido: punto('Cómo se mide'),
+    guion: [
+      ['titulo', 'Cómo se mide'],
       ['dice', 'Y esto es lo que junta todo. Aquí se ve, para cualquier periodo, cuántos pacientes escribieron, cuántos vinieron, cuántos avanzaron y en qué paso se quedaron. Y una lectura escrita de lo que pasó en las conversaciones: qué preguntan más, qué los detiene.'],
       ['dice', 'Con esto se cumple lo que le decía al principio. Si la gente pregunta y no viene, hay que trabajar la primera respuesta. Si viene y no se opera, el seguimiento. Cuando esas proporciones se mantienen, el mes que entra se puede anticipar.'],
       ['hace', 'Señala dos hallazgos, no más.'],
-      ['titulo', 'De dónde sabe lo que sabe, y que lo pruebe usted · Agente: Conocimiento y Productos, luego Inbox'],
+    ],
+  },
+  {
+    momento: 7, recorrido: punto('De dónde sabe'),
+    guion: [
+      ['titulo', 'De dónde sabe lo que sabe'],
+      ['hace', 'Abre Conocimiento y luego Productos, unos segundos cada uno.'],
       ['dice', 'Mucho de lo que vio lo hace el agente, y todo lo que sabe sale de aquí: los documentos y las indicaciones del consultorio, y sus servicios con sus precios. Lo que no sabe, o lo que es delicado, está instruido para pasárselo a su equipo.'],
+    ],
+  },
+  {
+    momento: 7, recorrido: punto('Ahora pruébelo'),
+    guion: [
+      ['titulo', 'Que lo pruebe usted'],
       ['dice', 'Y ahora sí, me gustaría que lo probara usted. Le paso un número por el chat. Escríbale como si fuera un paciente y pregúntele lo que quiera.'],
-      ['hace', 'Abre Inbox y deja que aparezca su conversación.'],
+      ['hace', 'Pega en el chat de Meet el número de demostración y deja que aparezca su conversación.'],
       ['dice', 'Ahí está usted. Ya tiene su ficha y su número de interés.'],
     ],
   },
@@ -322,7 +349,8 @@ export const PASOS = [
       ['control', 'fecha'],
       ['dice', '¿Le parece si lo dejamos agendado?'],
       ['hace', 'Si dice que lo quiere pensar:'],
-      ['dice', 'Claro, es una decisión importante. ¿Qué le gustaría revisar? Le dejo la cuenta de demostración una semana para que su equipo la pruebe, y lo platicamos el [día]. ¿Le queda bien?'],
+      ['dice', 'Claro, es una decisión importante. ¿Qué le gustaría revisar? Si le parece, lo platicamos el [día] a las [hora]. ¿Prefiere que le llame o que le escriba por WhatsApp?'],
+      ['hace', 'Al colgar, registra en Reuniones cómo quedó la demo. La llamada o el mensaje que acordaron queda como actividad, con su fecha.'],
     ],
   },
 ]

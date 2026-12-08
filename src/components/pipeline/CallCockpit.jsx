@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useAppointments } from '@/hooks/useAppointments'
 import { usePipeline, DISCARD_CATEGORIES } from '@/hooks/usePipeline'
 import { useAuthStore } from '@/store/authStore'
+import { crearActividad } from '@/hooks/useActividades'
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
 import toast from 'react-hot-toast'
@@ -27,7 +28,7 @@ const OUTCOMES = [
   {
     value: 'open',
     label: 'Interesado pero sin fecha',
-    desc: 'Hubo interés pero no se confirmó cuándo paga',
+    desc: 'Lo va a pensar: queda acordada una llamada o un mensaje',
     color: '#6366f1',
     bg: 'rgba(99,102,241,0.06)',
     border: 'rgba(99,102,241,0.2)',
@@ -59,7 +60,7 @@ const OUTCOMES = [
 export default function CallCockpit({ appointment, lead, onClose, onCompleted }) {
   const { completeAppointment, createAppointment, updateAppointment } = useAppointments()
   const { resolveHandoff, discardLead } = usePipeline()
-  const { org } = useAuthStore()
+  const { org, user, memberData } = useAuthStore()
 
   const [notes, setNotes] = useState(appointment.notes || '')
   const [outcome, setOutcome] = useState(null)
@@ -67,6 +68,15 @@ export default function CallCockpit({ appointment, lead, onClose, onCompleted })
   const [discardCategory, setDiscardCategory] = useState('')
   const [rescheduleDate, setRescheduleDate] = useState('')
   const [rescheduleTime, setRescheduleTime] = useState('10:00')
+  /* El seguimiento acordado: «lo platicamos el jueves a las 11, le marco».
+   * Por defecto, dos días después, que es el primer seguimiento del
+   * protocolo de demos. */
+  const [seguimientoTipo, setSeguimientoTipo] = useState('llamada')
+  const [seguimientoFecha, setSeguimientoFecha] = useState(() => {
+    const d = new Date(); d.setDate(d.getDate() + 2)
+    return format(d, 'yyyy-MM-dd')
+  })
+  const [seguimientoHora, setSeguimientoHora] = useState('11:00')
   const [saving, setSaving] = useState(false)
 
   const isCall = appointment.type === 'call'
@@ -77,6 +87,7 @@ export default function CallCockpit({ appointment, lead, onClose, onCompleted })
     if (outcome === 'secure' && !paymentDate) { toast.error('Ingresa la fecha de pago'); return }
     if (outcome === 'discard' && !discardCategory) { toast.error('Selecciona la razón de descarte'); return }
     if (outcome === 'rescheduled' && !rescheduleDate) { toast.error('Selecciona la fecha de la nueva llamada'); return }
+    if (outcome === 'open' && !seguimientoFecha) { toast.error('Pon la fecha del seguimiento que acordaron'); return }
 
     setSaving(true)
     try {
@@ -88,8 +99,18 @@ export default function CallCockpit({ appointment, lead, onClose, onCompleted })
         discardCategory: outcome === 'discard' ? discardCategory : null,
       })
 
-      // 2. Update pipeline if lead is in handoff
-      if (lead?.systemStage === 'handoff') {
+      /* 2. La tarjeta avanza sola con el resultado.
+       *
+       * Antes solo se movía si estaba en Handoff. Una cita que se agendó
+       * desde Calentamiento (una demo que el médico pidió desde su
+       * invitación, por ejemplo) terminaba y la tarjeta se quedaba donde
+       * estaba. Ahora avanza desde donde esté, y nunca hacia atrás: una
+       * oportunidad segura no se vuelve abierta por una segunda llamada. */
+      const RANGO = { handoff: 1, open_opportunity: 2, secure_opportunity: 3, closed: 4 }
+      const actual = RANGO[lead?.systemStage] || 0
+      const destino = { secure: 'secure_opportunity', open: 'open_opportunity' }[outcome]
+      const avanza = lead && !lead.discarded && (outcome === 'discard' || (destino && RANGO[destino] > actual))
+      if (avanza) {
         if (outcome === 'secure') {
           await resolveHandoff(lead.id, 'secure_opportunity', { paymentDate, handoffNotes: notes })
           toast.success('Lead movido a Oportunidad Segura ✓')
@@ -102,7 +123,40 @@ export default function CallCockpit({ appointment, lead, onClose, onCompleted })
         }
       }
 
-      // 3. If rescheduled — create new appointment
+      /* 3. El rastro en la ficha y el siguiente paso en Actividad.
+       *
+       * La cita queda como una actividad hecha, con lo que se dijo. Y lo que
+       * se acordó —la llamada o el mensaje para la decisión, o confirmar el
+       * pago— queda pendiente, a nombre de quien lleva la cita. */
+      if (appointment.leadId && org?.id) {
+        const quien = { uid: user?.uid, nombre: memberData?.name || user?.displayName || '' }
+        const base = {
+          leadNombre: appointment.leadName || '',
+          pipelineId: lead?.pipelineId || null,
+          ownerUid: appointment.assignedTo || user?.uid || null,
+        }
+        const resultado = OUTCOMES.find(o => o.value === outcome)?.label || outcome
+        await crearActividad(org.id, appointment.leadId, {
+          ...base, tipo: 'reunion', estado: 'hecha', occurredAt: dateTime,
+          resumen: [`${isCall ? 'Llamada' : 'Cita'}: ${resultado}.`, notes.trim()].filter(Boolean).join(' '),
+        }, quien)
+        if (outcome === 'open') {
+          await crearActividad(org.id, appointment.leadId, {
+            ...base, tipo: seguimientoTipo, estado: 'pendiente',
+            dueAt: new Date(`${seguimientoFecha}T${seguimientoHora || '10:00'}:00`),
+            resumen: 'Seguimiento acordado para su decisión',
+          }, quien)
+        }
+        if (outcome === 'secure' && paymentDate) {
+          await crearActividad(org.id, appointment.leadId, {
+            ...base, tipo: 'tarea', estado: 'pendiente',
+            dueAt: new Date(`${paymentDate}T10:00:00`),
+            resumen: 'Confirmar el pago acordado',
+          }, quien)
+        }
+      }
+
+      // 4. If rescheduled — create new appointment
       if (outcome === 'rescheduled') {
         const newDateTime = new Date(`${rescheduleDate}T${rescheduleTime}:00`)
         const newId = await createAppointment({
@@ -307,6 +361,26 @@ export default function CallCockpit({ appointment, lead, onClose, onCompleted })
                   <p className="text-[11px] text-red-700">Este lead no volverá a aparecer en el pipeline.</p>
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Open — el seguimiento acordado */}
+          {outcome === 'open' && (
+            <div>
+              <label className="text-[11px] font-bold text-secondary uppercase tracking-wide block mb-1.5">
+                Seguimiento acordado *
+              </label>
+              <div className="grid grid-cols-3 gap-3">
+                <select value={seguimientoTipo} onChange={e => setSeguimientoTipo(e.target.value)} className="input">
+                  <option value="llamada">Llamada</option>
+                  <option value="whatsapp">WhatsApp</option>
+                </select>
+                <input type="date" value={seguimientoFecha} onChange={e => setSeguimientoFecha(e.target.value)}
+                  className="input" min={new Date().toISOString().split('T')[0]} />
+                <input type="time" value={seguimientoHora} onChange={e => setSeguimientoHora(e.target.value)}
+                  className="input" />
+              </div>
+              <p className="text-[11px] text-tertiary mt-1.5">Queda como pendiente en Actividad, a nombre de quien lleva la cita.</p>
             </div>
           )}
 

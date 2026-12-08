@@ -127,7 +127,7 @@ function Resumen({ corrida, onPresentar }) {
     return <Tarjeta><p className="text-[12.5px] text-tertiary">El resumen aparece cuando termina el reporte. Los números ya están en la pestaña Números.</p></Tarjeta>
   }
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4" data-guia="scorecard-resumen">
       <Tarjeta>
         <span className="text-[11px] font-bold uppercase tracking-wide text-tertiary">{periodoTexto(corrida)}</span>
         <h2 className="font-display text-[22px] font-extrabold leading-tight text-primary">{r.titular}</h2>

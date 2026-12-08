@@ -351,7 +351,7 @@ export default function ActividadV2() {
         )}
 
         {vista === 'pendientes' && esperandoVisibles.length > 0 && (
-          <section className="pv2-act-bloque">
+          <section className="pv2-act-bloque" data-guia="act-esperando">
             <h2 className="pv2-act-bloque__titulo pv2-act-bloque__titulo--vencida">
               Esperando respuesta <span>{esperandoVisibles.length}</span>
             </h2>
@@ -460,7 +460,7 @@ export default function ActividadV2() {
           const items = filtradas[c.id] || []
           if (!items.length) return null
           return (
-            <section key={c.id} className="pv2-act-bloque">
+            <section key={c.id} className="pv2-act-bloque" data-guia={`act-${c.id}`}>
               <h2 className={clsx('pv2-act-bloque__titulo', c.tono && `pv2-act-bloque__titulo--${c.tono}`)}>
                 {c.label} <span>{items.length}</span>
               </h2>

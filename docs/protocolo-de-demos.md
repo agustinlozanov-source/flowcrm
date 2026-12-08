@@ -37,10 +37,23 @@ Asisten quien decide y quien atiende los mensajes hoy.
 | 18–25 | La gerencia: Gerente y Scorecard con sus datos de prueba. Lo que su equipo haría mañana y cuánto se le va con su volumen. |
 | 25–30 | Siguiente paso: los tres caminos y fecha de arranque. |
 
-### 3. Después: 7 días de demo viva
+### 3. Después: la decisión, sin cuenta de prueba
 
-Su equipo puede escribirle al agente y moverse por la cuenta. Seguimiento el día
-2 y el día 6. Al día 14 se borran sus datos.
+Decidido el 8 de diciembre de 2026. La demo la da el líder de cierres, y él mismo
+cierra y da el seguimiento. No se deja cuenta de prueba: para probar bien el CRM
+habría que conectar un canal, y eso genera caos interno. Se cierra en la reunión
+con una oferta específica, y si el médico lo quiere pensar se acuerda una llamada
+o un mensaje para su decisión (días 2 y 6 como referencia).
+
+Todo queda registrado desde Reuniones, en la cita de la demo, con «Iniciar» y
+«Registrar resultado»:
+
+- La cita queda como asistida.
+- La tarjeta avanza sola: «Tiene fecha de pago» a Oportunidad segura, «Interesado
+  pero sin fecha» a Oportunidad abierta, «No se va a cerrar» a descartado.
+- En la ficha queda la reunión como actividad hecha, con las notas.
+- Lo acordado queda pendiente en Actividad: la llamada o el WhatsApp de la
+  decisión, o confirmar el pago en su fecha.
 
 ## La cuenta de demo
 

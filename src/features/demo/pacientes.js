@@ -89,6 +89,7 @@ function pacientes() {
     {
       id: 'carmen', name: 'Carmen', lastName: 'Ibarra', canal: 'whatsapp', score: 86, ultimo: a(-1, 21, 52), fase: 'handoff',
       ops: [consulta('abierta'), pendiente('Cirugía de catarata', 35000)],
+      tareas: [['whatsapp', 'pendiente', a(6, 10), 'Recordarle su valoración: venir con acompañante, le van a dilatar las pupilas']],
       charla: [
         ['p', 'Buenas noches, la doctora opera cataratas? Es para mi mamá'],
         ['a', 'Buenas noches, Carmen. Sí, la doctora opera cataratas. ¿Su mamá ya tiene un diagnóstico o sería su primera valoración?'],
@@ -100,16 +101,20 @@ function pacientes() {
       cita: { cuando: citaCarmen, status: 'pending', agente: true, requirements: 'Venir con acompañante. Se dilatan las pupilas.', notes: 'Valoración de catarata para su mamá, de 71 años. Primera vez.' },
     },
     {
-      id: 'jorge', name: 'Jorge', lastName: 'Tamez', canal: 'whatsapp', score: 95, ultimo: hace(18), fase: 'handoff',
-      ops: [consulta('abierta', 1900)],
+      /* Pidió a una persona y nadie le ha contestado: es el que sale arriba en
+       * Actividad, en «Esperando respuesta». */
+      id: 'jorge', name: 'Jorge', lastName: 'Tamez', canal: 'whatsapp', score: 90, ultimo: hace(18), fase: 'handoff', esperando: true,
+      ops: [consulta('abierta'), pendiente('Cirugía de catarata', 35000)],
       charla: [
-        ['p', 'Hola, desde ayer veo destellos y como manchas negras en un ojo'],
-        ['a', 'Jorge, eso hay que revisarlo hoy mismo. Ya le avisé al consultorio para que le llamen en este momento. Si nota que pierde visión, vaya a urgencias sin esperar la llamada.'],
+        ['p', 'Hola, ¿la cirugía de catarata se puede pagar a meses?'],
+        ['a', 'Hola, Jorge. Sí hay opciones de pago. Para darle los detalles exactos le paso con una persona del consultorio, que le escribe en un momento.'],
+        ['p', 'Va, gracias. Quedo atento'],
       ],
     },
     {
       id: 'marta', name: 'Marta', lastName: 'Cavazos', canal: 'whatsapp', score: 78, ultimo: hace(95), fase: 'handoff',
       ops: [consulta('abierta')],
+      tareas: [['llamada', 'pendiente', a(0, 16, 30), 'Prefiere explicarlo por teléfono: llamarle después de las 4']],
       charla: [
         ['p', 'Me pueden marcar? Prefiero explicarlo por teléfono'],
         ['a', 'Claro, Marta. Le aviso al consultorio para que le llamen. ¿A qué hora le queda mejor?'],
@@ -121,6 +126,10 @@ function pacientes() {
     {
       id: 'rosa', name: 'Rosa Elena', lastName: 'Garza', canal: 'whatsapp', score: 93, ultimo: a(-12, 13, 5), fase: 'secure_opportunity',
       ops: [consulta('ganada'), pendiente('Cirugía de catarata', 35000)],
+      tareas: [
+        ['llamada', 'hecha', a(-5, 12), 'Lo está platicando con sus hijos. Quedamos de llamarle para proponerle fecha.'],
+        ['llamada', 'pendiente', a(-1, 11), 'Llamarle para proponer fecha de su cirugía de catarata'],
+      ],
       charla: [
         ['a', 'Buenas tardes, Rosa Elena. Gracias por venir a su valoración. ¿Le gustaría que le proponga fechas para su cirugía?'],
         ['p', 'Déjeme platicarlo con mis hijos y le aviso'],
@@ -131,6 +140,7 @@ function pacientes() {
     {
       id: 'hector', name: 'Héctor', lastName: 'Salinas', canal: 'instagram', score: 81, ultimo: a(-9, 18, 20), fase: 'secure_opportunity',
       ops: [consulta('ganada'), pendiente('Cirugía refractiva', 32000)],
+      tareas: [['whatsapp', 'pendiente', a(0, 12), 'Mandarle las fechas disponibles para su cirugía refractiva']],
       charla: [
         ['a', 'Hola, Héctor. La doctora confirmó que es candidato a la cirugía. ¿Tiene alguna duda antes de elegir fecha?'],
         ['p', 'Cuántos días no puedo trabajar?'],
@@ -141,6 +151,7 @@ function pacientes() {
     {
       id: 'raul', name: 'Raúl', lastName: 'Treviño', canal: 'whatsapp', score: 88, ultimo: a(-2, 10, 15), fase: 'secure_opportunity',
       ops: [consulta('ganada'), pendiente('Tratamiento de retina', 22000)],
+      tareas: [['llamada', 'pendiente', a(1, 10), 'Confirmar su tratamiento de retina']],
       charla: [
         ['p', 'A qué hora es mi cita?'],
         ['a', 'Hola, Raúl. Es a las 9:00. Lo esperamos.'],
@@ -229,7 +240,8 @@ export async function prepararEjemplos(orgId, uid, { forzar = false } = {}) {
     escribir.push(l => l.set(org('leads', id), {
       name: p.name, lastName: p.lastName, company: '', email: '', phone: '', address: '', notes: '',
       source: p.canal, lastMessageChannel: p.canal,
-      lastMessage: p.charla.at(-1)[1], lastMessageAt: t(p.ultimo), hasUnread: false,
+      lastMessage: p.charla.at(-1)[1], lastMessageAt: t(p.ultimo),
+      hasUnread: !!p.esperando, agentPaused: !!p.esperando,
       value: ops[0]?.value || 0, score: p.score, profileB: false, productId: null,
       pipelineId: EMBUDO,
       stageId: p.fase ? null : ETAPAS.find(e => p.score <= e.scoreMax).id,
@@ -245,6 +257,16 @@ export async function prepararEjemplos(orgId, uid, { forzar = false } = {}) {
       createdAt: t(new Date(inicio.getTime() + i * MIN)),
     })))
     ops.forEach((o, i) => escribir.push(l => l.set(org('leads', id, 'opportunities', `o${i}`), o)))
+    /* Lo que su equipo tiene que hacer: la pantalla de Actividad. Van a nombre
+     * de quien prepara el demo, que es quien la enseña. */
+    ;(p.tareas || []).forEach(([tipo, estado, cuando, resumen], i) => escribir.push(l => l.set(org('leads', id, 'activities', `t${i}`), {
+      orgId, leadId: id, leadNombre: `${p.name} ${p.lastName}`, pipelineId: EMBUDO, opportunityId: null,
+      tipo, estado, resumen,
+      occurredAt: estado === 'hecha' ? t(cuando) : null,
+      dueAt: estado === 'pendiente' ? t(cuando) : null,
+      ownerUid: uid, ownerNombre: '', createdAt: estado === 'hecha' ? t(cuando) : ahora,
+      createdByUid: uid, createdByNombre: '', ejemplo: true,
+    })))
     if (p.cita) {
       escribir.push(l => l.set(org('appointments', id), {
         leadId: id, leadName: `${p.name} ${p.lastName}`, type: 'presencial',

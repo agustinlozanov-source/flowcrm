@@ -2137,7 +2137,7 @@ export default function Agent() {
       <div className="flex flex-1 overflow-hidden">
 
         {/* SIDEBAR */}
-        <div className="w-[180px] min-w-[180px] border-r border-black/[0.08] flex flex-col py-2 bg-surface flex-shrink-0">
+        <div className="w-[180px] min-w-[180px] border-r border-black/[0.08] flex flex-col py-2 bg-surface flex-shrink-0" data-guia="agente-pestanas">
           {TABS.map(tab => (
             <button key={tab.id} onClick={() => setActiveTab(tab.id)}
               className={clsx(
