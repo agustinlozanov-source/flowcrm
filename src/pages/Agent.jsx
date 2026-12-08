@@ -577,7 +577,7 @@ function TestPanel({ orgId, config, pipelines = [] }) {
             <span className="flex items-center gap-1 text-[9px] font-bold text-tertiary uppercase tracking-wide mb-1">
               {msg.role === 'user'
                 ? <><User size={10} /> Tú (simulando lead)</>
-                : <><Bot size={10} className="text-accent-purple" /> {config.agentName || 'Agente'}</>}
+                : <><Bot size={10} className="text-accent-purple" /> {config.agentNames?.[selectedPipelineId] || config.agentName || 'Agente'}</>}
             </span>
             <div className={clsx(
               'max-w-[80%] px-4 py-2.5 rounded-2xl text-[13px] leading-relaxed',

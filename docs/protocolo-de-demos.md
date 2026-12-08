@@ -158,9 +158,22 @@ contestan a mano, tarde y sin orden.
 - **Lo que hay que remarcar**: la avalancha contestada en segundos, y saber qué
   publicación vendió.
 
+### El número y el agente (8 de diciembre)
+
+El +1 956 476 0388 es un número comprado en Zernio. Vive en el perfil «DEMO Flow
+Hub CRM» y nunca se publica. Zernio amarra cada número comprado a un perfil: si
+se conecta desde otra organización, lo rechaza con «el número vive en…», y hay
+que moverlo antes en Zernio (Phone → All numbers → Move to profile).
+
+Lo que entra por ese número cae en Clínica Aurora, que es el embudo más antiguo
+(el conmutador está apagado). Ahí contesta Valeria, con sus instrucciones en
+Agente › Conocimiento y cuatro servicios en el Catálogo: valoración ($1,200),
+cirugía refractiva ($28,000 a $36,000), catarata (~$35,000 por ojo) y retina
+(~$22,000). Son los mismos datos que enseñan los pacientes de ejemplo: si cambia
+uno, se cambian los dos.
+
 ## Pendientes
 
-- Conectar el número de demo a la organización «Demo FlowHub».
 - Escribir las conversaciones ficticias de cada giro (modelo económico, por
   centavos).
 - Montar el diagnóstico como formulario en la landing.
