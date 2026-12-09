@@ -4,11 +4,15 @@ import { useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { Camera } from 'lucide-react'
 import { subirFotoPersona } from '@/lib/fotoPersona'
+import { useEncuadre } from './EncuadrarFoto'
 
 /** @param pegar  si esta es la que recibe lo que se pegue (una a la vez) */
 export default function FotoMedico({ orgId, id, valor, cambiar, pegar = true }) {
   const [subiendo, setSubiendo] = useState(false)
-  const subir = async (file) => {
+  const { encuadrar, ventana } = useEncuadre()
+  const subir = async (original) => {
+    if (!original) return
+    const file = await encuadrar(original)
     if (!file) return
     setSubiendo(true)
     try { await cambiar(await subirFotoPersona(orgId, id || `nuevo-${Date.now()}`, file, 'prospectos')) }
@@ -29,6 +33,7 @@ export default function FotoMedico({ orgId, id, valor, cambiar, pegar = true }) 
 
   return (
     <div className="flex items-center gap-3">
+      {ventana}
       <label className="flex items-center gap-3 cursor-pointer">
         {valor
           ? <img src={valor} alt="" className="size-16 rounded-full object-cover" />

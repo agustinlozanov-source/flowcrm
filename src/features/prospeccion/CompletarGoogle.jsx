@@ -18,6 +18,7 @@ import clsx from 'clsx'
 import toast from 'react-hot-toast'
 import { Search, MapPin, Star, ExternalLink, Loader2, Check, X, Globe, Images } from 'lucide-react'
 import { auth } from '@/lib/firebase'
+import { useEncuadre } from './EncuadrarFoto'
 
 export async function pedirGoogle(orgId, accion, datos) {
   const u = auth.currentUser
@@ -242,6 +243,7 @@ function Fotos({ orgId, fotos, ponerFoto }) {
   const [elegida, setElegida] = useState(null)
   const [guardando, setGuardando] = useState(false)
   const [puesta, setPuesta] = useState(null)
+  const { encuadrar, ventana } = useEncuadre()
 
   const ver = async () => {
     setCargando(true)
@@ -255,7 +257,9 @@ function Fotos({ orgId, fotos, ponerFoto }) {
     try {
       const { tipo, base64 } = await pedirGoogle(orgId, 'foto', { nombre: fotos[elegida].nombre })
       const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0))
-      await ponerFoto(new File([bytes], `google-${Date.now()}.jpg`, { type: tipo }))
+      const archivo = await encuadrar(new File([bytes], `google-${Date.now()}.jpg`, { type: tipo }))
+      if (!archivo) { setGuardando(false); return }
+      await ponerFoto(archivo)
       setPuesta(elegida)
       toast.success('Foto del médico guardada')
     } catch (e) { toast.error(`No se pudo poner la foto: ${e.message}`) }
@@ -264,6 +268,7 @@ function Fotos({ orgId, fotos, ponerFoto }) {
 
   return (
     <div className="rounded-btn border border-border bg-surface px-3 py-2.5 text-[12.5px]">
+      {ventana}
       <div className="flex items-center justify-between gap-2">
         <p className="font-semibold text-primary inline-flex items-center gap-1.5"><Images size={13} /> Fotos en Google Maps <span className="font-normal text-tertiary">· {fotos.length}</span></p>
         {!urls && (
