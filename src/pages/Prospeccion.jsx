@@ -19,6 +19,7 @@ import Perfil from '@/features/prospeccion/Perfil'
 import Atencion from '@/features/prospeccion/Atencion'
 import FotoMedico from '@/features/prospeccion/FotoMedico'
 import CompletarGoogle from '@/features/prospeccion/CompletarGoogle'
+import LineaTelefono from '@/features/prospeccion/LineaTelefono'
 import { subirFotoPersona } from '@/lib/fotoPersona'
 import { atencionDe, duracion, nivelNecesidad } from '@/lib/atencion'
 import { PROMPT_DOCTORALIA, promptSep, sinCedula } from '@/lib/promptsProspeccion'
@@ -414,7 +415,7 @@ export default function Prospeccion() {
         />
       )}
       {importando && <Importar orgId={orgId} lista={lista || []} uid={user?.uid} members={members} especialidades={especialidades} responsables={responsables} cerrar={() => setImportando(false)} />}
-      {configurando && <Ajustes embudos={embudos} embudo={ajustes.embudo} members={members} especialidades={especialidades} mapa={responsables} minimo={minimo} guardar={ajustes.guardar} cerrar={() => setConfigurando(false)} />}
+      {configurando && <Ajustes embudos={embudos} embudo={ajustes.embudo} members={members} especialidades={especialidades} mapa={responsables} minimo={minimo} consultasLinea={ajustes.consultasLinea} guardar={ajustes.guardar} cerrar={() => setConfigurando(false)} />}
       {invitar && <EditorInvitacion orgId={orgId} uid={user?.uid} prospecto={{ ...invitar, especialidadNombre: nombreEsp(invitar.especialidad) }} cerrar={() => setInvitar(null)} />}
     </div>
   )
@@ -515,6 +516,12 @@ function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos
     try { await guardarlo() } catch (e) { toast.error(`No se guardó: ${e.message}`) }
   }
   const ponerFoto = (foto) => alMomento({ foto }, () => guardarFoto(orgId, prospecto.id, foto))
+  // Celular o fijo: se guarda al momento, porque cada consulta nueva se paga.
+  const ponerLinea = (d, r) => {
+    setP(x => ({ ...x, lineas: { ...(x.lineas || {}), [d]: r } }))
+    if (!nuevo) guardarEnFicha(orgId, prospecto.id, { [`lineas.${d}`]: r }).catch(() => {})
+  }
+  const linea = (k) => <LineaTelefono orgId={orgId} numero={p[k]} lineas={p.lineas} guardar={ponerLinea} />
   const ponerAtencion = (atencion) => alMomento({ atencion }, () => guardarEnFicha(orgId, prospecto.id, { atencion }))
 
   const falta = faltantes(p)
@@ -620,10 +627,10 @@ function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos
 
         <section className="grid gap-3 md:grid-cols-2">
           <Campo etiqueta="Dónde atiende" ayuda="Clínica, hospital o consultorio." ancho="md:col-span-2"><Entrada valor={p.atiende} cambiar={set('atiende')} /></Campo>
-          <Campo etiqueta="Teléfono directo"><Entrada valor={p.telefono} cambiar={set('telefono')} /></Campo>
-          <Campo etiqueta="WhatsApp"><Entrada valor={p.whatsapp} cambiar={set('whatsapp')} /></Campo>
+          <Campo etiqueta="Teléfono directo"><Entrada valor={p.telefono} cambiar={set('telefono')} />{linea('telefono')}</Campo>
+          <Campo etiqueta="WhatsApp"><Entrada valor={p.whatsapp} cambiar={set('whatsapp')} />{linea('whatsapp')}</Campo>
           <Campo etiqueta="Correo"><Entrada valor={p.email} cambiar={set('email')} tipo="email" /></Campo>
-          <Campo etiqueta="Teléfono de la clínica" ayuda="Cuando no hay contacto directo."><Entrada valor={p.telefonoClinica} cambiar={set('telefonoClinica')} /></Campo>
+          <Campo etiqueta="Teléfono de la clínica" ayuda="Cuando no hay contacto directo."><Entrada valor={p.telefonoClinica} cambiar={set('telefonoClinica')} />{linea('telefonoClinica')}</Campo>
           <Campo etiqueta="Sitio web"><Entrada valor={p.sitio} cambiar={set('sitio')} placeholder="https://" /></Campo>
           <Campo etiqueta="Doctoralia"><Entrada valor={p.doctoralia} cambiar={set('doctoralia')} placeholder="https://www.doctoralia.com.mx/…" /></Campo>
           <Campo etiqueta="Instagram"><Entrada valor={p.instagram} cambiar={set('instagram')} /></Campo>
@@ -767,7 +774,7 @@ function Fuentes({ p, setP }) {
 
 /* ── Responsables por especialidad ─────────────────────────────────────── */
 
-function Ajustes({ embudos, embudo, members, especialidades, mapa, minimo, guardar, cerrar }) {
+function Ajustes({ embudos, embudo, members, especialidades, mapa, minimo, consultasLinea = {}, guardar, cerrar }) {
   const [m, setM] = useState({ ...mapa })
   const [rate, setRate] = useState(String(minimo))
   const [emb, setEmb] = useState(embudo)
@@ -797,6 +804,13 @@ function Ajustes({ embudos, embudo, members, especialidades, mapa, minimo, guard
                 </select>
               </Campo>
             ))}
+          </div>
+        )}
+        {Object.keys(consultasLinea).length > 0 && (
+          <div className="rounded-card bg-surface-2 px-3 py-2.5 text-[12px] text-secondary">
+            <b className="text-primary">Consultas de celular o fijo</b> (las cobra Zernio; cada número se paga una sola vez):{' '}
+            {Object.entries(consultasLinea).sort(([a], [b]) => b.localeCompare(a)).slice(0, 3)
+              .map(([mes, n]) => `${new Date(`${mes}-15`).toLocaleDateString('es-MX', { month: 'long', year: 'numeric' })}: ${n}`).join(' · ')}
           </div>
         )}
         <p className="pt-2 text-[12px] font-semibold text-secondary">Responsables por especialidad</p>

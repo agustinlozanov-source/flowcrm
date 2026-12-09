@@ -10,6 +10,7 @@
  *                redes.
  *   - miniaturas / foto: las fotos de su ficha en Maps, para elegir la del
  *                médico. Las miniaturas se piden solo si alguien quiere verlas.
+ *   - linea:     si un teléfono es celular o fijo (con Zernio; ver más abajo).
  *   - velocidad: PageSpeed para celular. Tarda de 10 a 40 segundos, por eso va
  *                aparte y se puede quedar sin medir.
  *
@@ -25,6 +26,7 @@
  */
 const admin = require('firebase-admin')
 const { initDb } = require('./lib/firebase')
+const { zernioFetch } = require('./lib/zernio')
 
 const ADDON = 'prospeccion'
 
@@ -181,6 +183,42 @@ async function velocidad(sitio) {
   }
 }
 
+/* ── Celular o fijo ────────────────────────────────────────────────────────
+ *
+ * En México todos los números tienen 10 dígitos desde 2019, y por el número
+ * solo no se sabe si es celular. La lista gratuita del IFT dejó de estar en
+ * línea cuando el IFT desapareció (2025), así que se pregunta a Zernio, que
+ * cobra cada consulta. Por eso:
+ *   - cada número se consulta una sola vez para todas las organizaciones
+ *     (colección raíz `lineasTelefonicas`, por los 10 dígitos);
+ *   - se cuentan las consultas pagadas por mes en settings/prospeccion
+ *     (`consultasLinea`), para comparar con lo que cobre Zernio.
+ */
+const diezDigitos = (n) => {
+  const d = String(n || '').replace(/\D/g, '')
+  if (d.length === 10) return d
+  if (d.length === 12 && d.startsWith('52')) return d.slice(2)
+  if (d.length === 13 && d.startsWith('521')) return d.slice(3)
+  return ''
+}
+
+async function linea(db, orgId, numero) {
+  const d = diezDigitos(numero)
+  if (!d) return { tipo: 'otro' }
+  const ref = db.collection('lineasTelefonicas').doc(d)
+  const ya = await ref.get()
+  if (ya.exists) return { tipo: ya.data().tipo, compania: ya.data().compania || '' }
+  const r = await zernioFetch(`/sms/lookup?number=${encodeURIComponent(`+52${d}`)}`)
+  const resultado = { tipo: r.lineType || 'unknown', compania: r.carrierName || '' }
+  const mes = new Date().toISOString().slice(0, 7)
+  await Promise.all([
+    ref.set({ ...resultado, consultadoEn: admin.firestore.FieldValue.serverTimestamp() }),
+    db.collection('organizations').doc(orgId).collection('settings').doc('prospeccion')
+      .set({ consultasLinea: { [mes]: admin.firestore.FieldValue.increment(1) } }, { merge: true }),
+  ])
+  return resultado
+}
+
 /* ── La función ──────────────────────────────────────────────────────────── */
 
 exports.handler = async (event) => {
@@ -220,6 +258,9 @@ exports.handler = async (event) => {
     if (accion === 'foto') {
       if (!NOMBRE_FOTO.test(datos.nombre || '')) return responder(400, { error: 'Falta la foto' })
       return responder(200, await bajarFoto(datos.nombre))
+    }
+    if (accion === 'linea') {
+      return responder(200, await linea(db, orgId, datos.numero))
     }
     if (accion === 'velocidad') {
       if (!/^https?:\/\//i.test(datos.sitio || '')) return responder(400, { error: 'Falta el sitio' })

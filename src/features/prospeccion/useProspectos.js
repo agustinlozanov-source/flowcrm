@@ -37,7 +37,7 @@ export function useAjustesProspeccion(orgId) {
     if (!orgId) return
     return onSnapshot(doc(db, 'organizations', orgId, 'settings', 'prospeccion'), s => {
       const d = s.data() || {}
-      setAjustes({ responsables: d.responsables || {}, especialidades: d.especialidades || [], referencias: d.referencias || {}, rateMinimo: Number(d.rateMinimo) || null, embudo: d.embudo?.id ? d.embudo : null })
+      setAjustes({ responsables: d.responsables || {}, especialidades: d.especialidades || [], referencias: d.referencias || {}, rateMinimo: Number(d.rateMinimo) || null, embudo: d.embudo?.id ? d.embudo : null, consultasLinea: d.consultasLinea || {} })
     }, () => {})
   }, [orgId])
   const guardar = (cambio) => setDoc(doc(db, 'organizations', orgId, 'settings', 'prospeccion'), cambio, { merge: true })
