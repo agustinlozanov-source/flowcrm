@@ -8,6 +8,8 @@
  *   - detalle:   la ficha de Google del lugar elegido, y una revisión de su
  *                sitio: si abre, si tiene WhatsApp, si se puede agendar, y sus
  *                redes.
+ *   - miniaturas / foto: las fotos de su ficha en Maps, para elegir la del
+ *                médico. Las miniaturas se piden solo si alguien quiere verlas.
  *   - velocidad: PageSpeed para celular. Tarda de 10 a 40 segundos, por eso va
  *                aparte y se puede quedar sin medir.
  *
@@ -56,6 +58,8 @@ const lugar = (x) => ({
   tipo: x.primaryTypeDisplayName?.text || '',
   cerrado: x.businessStatus === 'CLOSED_PERMANENTLY',
   horario: x.regularOpeningHours?.weekdayDescriptions || [],
+  // Solo los nombres: cada imagen se pide aparte y solo si alguien quiere verlas.
+  fotos: (x.photos || []).slice(0, 10).map(f => ({ nombre: f.name, autor: f.authorAttributions?.[0]?.displayName || '' })),
 })
 
 const CAMPOS_BUSQUEDA = ['id', 'displayName', 'formattedAddress', 'nationalPhoneNumber', 'websiteUri', 'googleMapsUri', 'rating', 'userRatingCount', 'primaryTypeDisplayName', 'businessStatus']
@@ -72,7 +76,7 @@ async function buscar(consulta) {
   return (d.places || []).map(lugar)
 }
 
-const CAMPOS_DETALLE = ['id', 'displayName', 'formattedAddress', 'nationalPhoneNumber', 'websiteUri', 'googleMapsUri', 'rating', 'userRatingCount', 'primaryTypeDisplayName', 'businessStatus', 'regularOpeningHours.weekdayDescriptions'].join(',')
+const CAMPOS_DETALLE = ['id', 'displayName', 'formattedAddress', 'nationalPhoneNumber', 'websiteUri', 'googleMapsUri', 'rating', 'userRatingCount', 'primaryTypeDisplayName', 'businessStatus', 'regularOpeningHours.weekdayDescriptions', 'photos'].join(',')
 
 async function detalleDe(placeId) {
   const r = await conLimite(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}?languageCode=es&regionCode=MX`, 15000, {
@@ -80,6 +84,29 @@ async function detalleDe(placeId) {
   })
   if (!r.ok) throw new Error(`Google Maps respondió ${r.status}: ${(await r.text()).slice(0, 200)}`)
   return lugar(await r.json())
+}
+
+/* ── Fotos ───────────────────────────────────────────────────────────────── */
+
+const NOMBRE_FOTO = /^places\/[A-Za-z0-9_-]+\/photos\/[A-Za-z0-9_-]+$/
+
+/** Dirección temporal de la imagen, para enseñarla sin pasar la llave al navegador. */
+async function urlDeFoto(nombre, ancho) {
+  const r = await conLimite(`https://places.googleapis.com/v1/${nombre}/media?maxWidthPx=${ancho}&skipHttpRedirect=true`, 10000, {
+    headers: { 'X-Goog-Api-Key': llave() },
+  })
+  if (!r.ok) return ''
+  return (await r.json()).photoUri || ''
+}
+
+/** La imagen misma, para guardarla como foto del médico. */
+async function bajarFoto(nombre) {
+  const uri = await urlDeFoto(nombre, 800)
+  if (!uri) throw new Error('Google no entregó la foto')
+  const r = await conLimite(uri, 10000)
+  if (!r.ok) throw new Error(`La foto respondió ${r.status}`)
+  const tipo = r.headers.get('content-type') || 'image/jpeg'
+  return { tipo, base64: Buffer.from(await r.arrayBuffer()).toString('base64') }
 }
 
 /* ── Su sitio ────────────────────────────────────────────────────────────── */
@@ -185,6 +212,14 @@ exports.handler = async (event) => {
       if (!datos.placeId) return responder(400, { error: 'Falta el lugar' })
       const g = await detalleDe(String(datos.placeId))
       return responder(200, { lugar: g, sitio: await revisarSitio(g.sitio) })
+    }
+    if (accion === 'miniaturas') {
+      const nombres = (datos.nombres || []).filter(n => NOMBRE_FOTO.test(n)).slice(0, 10)
+      return responder(200, { urls: await Promise.all(nombres.map(n => urlDeFoto(n, 360).catch(() => ''))) })
+    }
+    if (accion === 'foto') {
+      if (!NOMBRE_FOTO.test(datos.nombre || '')) return responder(400, { error: 'Falta la foto' })
+      return responder(200, await bajarFoto(datos.nombre))
     }
     if (accion === 'velocidad') {
       if (!/^https?:\/\//i.test(datos.sitio || '')) return responder(400, { error: 'Falta el sitio' })

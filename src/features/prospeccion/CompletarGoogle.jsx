@@ -16,7 +16,7 @@
 import { useEffect, useState } from 'react'
 import clsx from 'clsx'
 import toast from 'react-hot-toast'
-import { Search, MapPin, Star, ExternalLink, Loader2, Check, X, Globe } from 'lucide-react'
+import { Search, MapPin, Star, ExternalLink, Loader2, Check, X, Globe, Images } from 'lucide-react'
 import { auth } from '@/lib/firebase'
 
 export async function pedirGoogle(orgId, accion, datos) {
@@ -42,7 +42,8 @@ export function senalGoogle(nota, resenas) {
 
 const vacio = (v) => !String(v ?? '').trim()
 
-export default function CompletarGoogle({ orgId, p, especialidad, aplicar }) {
+/** @param ponerFoto  (archivo) => Promise · la guarda como foto del médico, igual que si se subiera a mano */
+export default function CompletarGoogle({ orgId, p, especialidad, aplicar, ponerFoto }) {
   const [abierto, setAbierto] = useState(false)
   const consultaInicial = [p.tratamiento, p.nombre, especialidad !== '—' ? especialidad : '', p.ciudad, p.estado].filter(Boolean).join(' ')
   const [consulta, setConsulta] = useState(consultaInicial)
@@ -146,7 +147,7 @@ export default function CompletarGoogle({ orgId, p, especialidad, aplicar }) {
 
       {cargando && !lugares && <p className="text-[12.5px] text-secondary inline-flex items-center gap-1.5"><Loader2 size={13} className="animate-spin" /> Consultando a Google…</p>}
 
-      {detalle && <Detalle detalle={detalle} vel={vel} p={p} usar={usar} otro={() => { setDetalle(null); if (!lugares) buscar() }} />}
+      {detalle && <Detalle orgId={orgId} detalle={detalle} vel={vel} p={p} usar={usar} ponerFoto={ponerFoto} otro={() => { setDetalle(null); if (!lugares) buscar() }} />}
     </section>
   )
 }
@@ -166,7 +167,7 @@ const Si = ({ ok, si, no }) => (
   </li>
 )
 
-function Detalle({ detalle: { lugar: g, sitio: s }, vel, p, usar, otro }) {
+function Detalle({ orgId, detalle: { lugar: g, sitio: s }, vel, p, usar, ponerFoto, otro }) {
   const senal = senalGoogle(g.nota ?? 0, g.resenas ?? 0)
   return (
     <div className="space-y-3">
@@ -186,6 +187,8 @@ function Detalle({ detalle: { lugar: g, sitio: s }, vel, p, usar, otro }) {
           </details>
         )}
       </div>
+
+      {g.fotos?.length > 0 && ponerFoto && <Fotos orgId={orgId} fotos={g.fotos} ponerFoto={ponerFoto} />}
 
       <div className="rounded-btn border border-border bg-surface px-3 py-2.5 text-[12.5px]">
         <p className="font-semibold text-primary inline-flex items-center gap-1.5 mb-1.5"><Globe size={13} /> Su sitio</p>
@@ -226,6 +229,71 @@ function Detalle({ detalle: { lugar: g, sitio: s }, vel, p, usar, otro }) {
         <button type="button" onClick={otro} className="text-[12.5px] font-semibold text-secondary hover:text-primary">No es este</button>
         <span className="text-[11px] text-tertiary">Llena solo lo vacío; no pisa lo que ya escribiste.</span>
       </div>
+    </div>
+  )
+}
+
+/* Las fotos de su ficha en Maps. Las miniaturas se piden solo al tocar «Ver
+ * fotos»: cada una cuesta una consulta a Google. La elegida se baja entera y
+ * se guarda como la foto del médico. */
+function Fotos({ orgId, fotos, ponerFoto }) {
+  const [urls, setUrls] = useState(null)
+  const [cargando, setCargando] = useState(false)
+  const [elegida, setElegida] = useState(null)
+  const [guardando, setGuardando] = useState(false)
+  const [puesta, setPuesta] = useState(null)
+
+  const ver = async () => {
+    setCargando(true)
+    try { setUrls((await pedirGoogle(orgId, 'miniaturas', { nombres: fotos.map(f => f.nombre) })).urls) }
+    catch (e) { toast.error(e.message) }
+    setCargando(false)
+  }
+
+  const usarFoto = async () => {
+    setGuardando(true)
+    try {
+      const { tipo, base64 } = await pedirGoogle(orgId, 'foto', { nombre: fotos[elegida].nombre })
+      const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0))
+      await ponerFoto(new File([bytes], `google-${Date.now()}.jpg`, { type: tipo }))
+      setPuesta(elegida)
+      toast.success('Foto del médico guardada')
+    } catch (e) { toast.error(`No se pudo poner la foto: ${e.message}`) }
+    setGuardando(false)
+  }
+
+  return (
+    <div className="rounded-btn border border-border bg-surface px-3 py-2.5 text-[12.5px]">
+      <div className="flex items-center justify-between gap-2">
+        <p className="font-semibold text-primary inline-flex items-center gap-1.5"><Images size={13} /> Fotos en Google Maps <span className="font-normal text-tertiary">· {fotos.length}</span></p>
+        {!urls && (
+          <button type="button" onClick={ver} disabled={cargando} className="inline-flex items-center gap-1 text-[12px] font-semibold text-accent-blue disabled:opacity-50">
+            {cargando ? <Loader2 size={12} className="animate-spin" /> : null} Ver fotos
+          </button>
+        )}
+      </div>
+      {urls && (
+        <>
+          <p className="mt-1 text-[11.5px] text-tertiary">Elige la que irá como foto del médico. Muchas son del consultorio o las subieron pacientes: busca una donde salga él.</p>
+          <div className="mt-2 grid grid-cols-4 sm:grid-cols-5 gap-1.5">
+            {urls.map((u, i) => u && (
+              <button key={i} type="button" onClick={() => setElegida(i)} title={fotos[i].autor ? `Foto de ${fotos[i].autor}` : ''}
+                className={clsx('relative aspect-square overflow-hidden rounded-md border-2', elegida === i ? 'border-accent-blue' : 'border-transparent')}>
+                <img src={u} alt="" className="size-full object-cover" loading="lazy" referrerPolicy="no-referrer" />
+                {puesta === i && <span className="absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-emerald-600 text-white"><Check size={12} /></span>}
+              </button>
+            ))}
+          </div>
+          {elegida != null && (
+            <div className="mt-2 flex items-center gap-2">
+              <button type="button" onClick={usarFoto} disabled={guardando || puesta === elegida} className="btn-primary inline-flex items-center gap-1.5 px-3 disabled:opacity-50">
+                {guardando ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} {puesta === elegida ? 'Es su foto' : 'Usar como foto del médico'}
+              </button>
+              {fotos[elegida].autor && <span className="text-[11px] text-tertiary">Foto de {fotos[elegida].autor}, en Google Maps</span>}
+            </div>
+          )}
+        </>
+      )}
     </div>
   )
 }
