@@ -307,7 +307,7 @@ export default function ActividadV2() {
   }
 
   return (
-    <div className="pv2-root">
+    <div className="pv2-root pv2-act-vista">
       <Topbar
         breadcrumb="CRM"
         title="Actividad"
@@ -379,6 +379,9 @@ export default function ActividadV2() {
         )}
       </div>
 
+      {/* El marco no desplaza las pantallas rediseñadas: cada una trae su
+         propio scroll, y aquí la barra de arriba se queda fija. */}
+      <div className="pv2-act-scroll">
       <div className="pv2-actividad">
         {(error || errorEsperando) && (
           <div className="pv2-act-aviso">
@@ -583,6 +586,7 @@ export default function ActividadV2() {
             </section>
           )
         })}
+      </div>
       </div>
 
       {porArchivar && (
