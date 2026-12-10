@@ -27,6 +27,7 @@ import { PROMPT_DOCTORALIA, promptSep, sinCedula } from '@/lib/promptsProspeccio
 import { filasDe, esDeSep, completar, fichaDe, leerPegado } from '@/lib/pegarMedicos'
 import { interesDe } from '@/lib/interes'
 import { alTocarFondo } from '@/lib/alTocarFondo'
+import { ponerAlDiaTareas } from '@/features/prospeccion/tareas'
 import { useAuthStore } from '@/store/authStore'
 import { useTeam } from '@/hooks/useTeam'
 import { partirCSV, armarCSV, descargarTexto, normalizar } from '@/lib/csv'
@@ -73,6 +74,8 @@ export default function Prospeccion() {
   }, [lista])
   const embudos = useEmbudos(orgId)
   const invitaciones = useInvitaciones(orgId)
+  // Las enviadas antes de que existieran las tareas de Actividad reciben las suyas.
+  useEffect(() => { ponerAlDiaTareas(orgId, user?.uid).catch(e => console.error('[tareas] al día', e)) }, [orgId, user?.uid])
 
   const [buscar, setBuscar] = useState('')
   const [fEsp, setFEsp] = useState('')

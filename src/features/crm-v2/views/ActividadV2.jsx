@@ -18,13 +18,13 @@
  * desde la que hay que navegar a otra pantalla para hacer cada cosa se deja de
  * usar en una semana.
  */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
 import {
   MessageCircle, Phone, Mail, Calendar, CheckSquare,
   Check, AlertTriangle, ExternalLink, Archive, Download, Upload, RotateCcw,
-  FileText, Stethoscope,
+  FileText, Stethoscope, Copy,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Topbar from '../components/Topbar'
@@ -44,6 +44,7 @@ import GuionLlamada from '@/features/prospeccion/GuionLlamada'
 import CerrarTareaProspecto from '@/features/prospeccion/CerrarTareaProspecto'
 import Interes from '@/features/prospeccion/Interes'
 import { numerosDe } from '@/lib/tareasProspeccion'
+import { ponerAlDiaTareas } from '@/features/prospeccion/tareas'
 import { nombreEspecialidad } from '@/lib/prospeccion'
 import { mensajeSeguimiento, waLink } from '@/lib/invitacion'
 
@@ -119,6 +120,13 @@ export default function ActividadV2() {
      conviene marcar, su invitación y su guion. */
   const enPantalla = useMemo(() => Object.values(porCubeta).flat(), [porCubeta])
   const medicoDe = useMedicosDeActividad(org?.id, enPantalla)
+  /* Las invitaciones que se mandaron antes de que existieran estas tareas
+     reciben las suyas al entrar: lo que ya se hizo no vuelve. */
+  useEffect(() => {
+    ponerAlDiaTareas(org?.id, user?.uid)
+      .then(n => { if (n) toast.success(`${n} ${n === 1 ? 'tarea de Prospección puesta al día' : 'tareas de Prospección puestas al día'}`) })
+      .catch(e => console.error('[tareas] al día', e))
+  }, [org?.id, user?.uid])
   const { items: esperando, error: errorEsperando } = useEsperandoRespuesta()
 
   /* El lead completo, para que la fila sepa a qué teléfono llamar y a qué
@@ -266,9 +274,12 @@ export default function ActividadV2() {
     if (m) {
       const { celular, consultorio } = numerosDe(m.p)
       const enlace = m.inv ? `${window.location.origin}/invitacion/${org.id}/${m.inv.id}` : ''
-      if (a.tipo === 'whatsapp' && celular) {
-        const texto = a.motivo === 'seguimiento' && m.inv ? mensajeSeguimiento(m.inv, enlace) : ''
-        out.push({ id: 'wa', Icon: MessageCircle, titulo: texto ? 'Mandarle el seguimiento por WhatsApp' : `Escribirle a ${celular}`, hacer: () => window.open(waLink(celular, texto), '_blank', 'noopener') })
+      if (a.tipo === 'whatsapp') {
+        const texto = m.inv ? mensajeSeguimiento(m.inv, enlace) : ''
+        if (celular) out.push({ id: 'wa', Icon: MessageCircle, titulo: texto ? 'Mandarle el seguimiento por WhatsApp' : `Escribirle a ${celular}`, hacer: () => window.open(waLink(celular, texto), '_blank', 'noopener') })
+        /* Para pegarlo donde se esté escribiendo: el WhatsApp del celular, el
+           de escritorio o el chat que ya se tiene abierto con él. */
+        if (texto) out.push({ id: 'copiar', Icon: Copy, titulo: 'Copiar el mensaje de seguimiento', hacer: () => navigator.clipboard.writeText(texto).then(() => toast.success('Seguimiento copiado: pégalo en su chat'), () => toast.error('No se pudo copiar')) })
       }
       if (a.tipo === 'llamada') {
         out.push({ id: 'guion', Icon: FileText, titulo: 'Ver el guion de la llamada', hacer: () => setGuion(a) })
