@@ -13,6 +13,7 @@ const { configDeAgenda, disponibilidadRango, localDe } = require('./lib/agenda')
 const { getAccessToken, getCalendarId, createEvent, deleteEvent } = require('./lib/google')
 const { APP_URL, baseLayout, btn, heading, sub, infoRow, esc, enviarCorreo } = require('./lib/correo')
 const { leadDeProspecto, resumenDeProspecto } = require('../../src/lib/leadDeProspecto.js')
+const { cerrarPorDemo } = require('./lib/tareasProspeccion')
 
 const DURACION = 30       // lo que promete la invitación
 const DIAS = 21
@@ -224,7 +225,10 @@ async function agendar(db, { o, i, inicio, correo, zona }) {
   const [correoEnviado] = await Promise.all([
     mandarCorreos({ orgId: o, i, inv, cita: { id: ref.id, inicio: fecha, link, veces }, correo, zona: suZona, tz, cambio: !!previa }),
     llevarAlEmbudo(org, { inv, p, embudo, correo, cuando: enTexto(fecha, tz) })
-      .then(l => l && ref.update({ leadId: l.id, assignedTo: l.responsable }))
+      .then(l => l && Promise.all([
+        ref.update({ leadId: l.id, assignedTo: l.responsable }),
+        cerrarPorDemo(db, o, i, l.id).catch(e => console.error('[demo] tareas:', e.message)),
+      ]))
       .catch(e => console.error('[demo] embudo:', e.message)),
   ])
   return { cita: { inicio: fecha.toISOString(), link }, correoEnviado }

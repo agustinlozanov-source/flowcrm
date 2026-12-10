@@ -300,7 +300,7 @@ export async function reiniciarProspecto(orgId, id, { borrar = false } = {}) {
     invs.docs.forEach(d => lote.delete(d.ref))
     lote.delete(refP)
   } else {
-    const nada = Object.fromEntries(['enviadaEn', 'respondioEn', 'primeraVistaEn', 'ultimaVistaEn', 'ultimoClicEn', 'demo'].map(k => [k, deleteField()]))
+    const nada = Object.fromEntries(['enviadaEn', 'respondioEn', 'primeraVistaEn', 'ultimaVistaEn', 'ultimoClicEn', 'demo', 'seguimientoEn', 'llamadaEn', 'llamaleYaEn'].map(k => [k, deleteField()]))
     invs.docs.forEach(d => lote.update(d.ref, { ...nada, enviada: false, respondio: false, vistas: 0, clics: {}, recorrido: [] }))
     lote.update(refP, {
       revision: 'pendiente', motivo: 'Se reinició', actualizadoEn: serverTimestamp(),

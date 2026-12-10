@@ -4,6 +4,8 @@ import { useState } from 'react'
 import clsx from 'clsx'
 import toast from 'react-hot-toast'
 import { marcarInvitacion } from './useProspectos'
+import { cerrarTareas, crearTareasDeEnvio } from './tareas'
+import { DE_ENVIO } from '@/lib/tareasProspeccion'
 
 const TONO = { '': 'border-border text-secondary', enviada: 'border-blue-200 bg-blue-50 text-blue-700', respondio: 'border-green-200 bg-green-50 text-green-700' }
 export const estadoDe = (inv) => (inv?.respondio ? 'respondio' : inv?.enviada ? 'enviada' : '')
@@ -16,6 +18,16 @@ export async function cambiarEstado({ orgId, uid, inv, prospecto, estado }) {
   } catch (e) {
     console.error('[invitacion]', e)
     toast.error(e.message)
+    return
+  }
+  /* Sus tareas en Actividad: al enviarla, el seguimiento y la llamada; si
+     respondió, ya no hace falta perseguirlo. */
+  try {
+    if (estado === 'enviada' && !inv.enviada) await crearTareasDeEnvio(orgId, inv.id, uid)
+    if (estado === 'respondio') await cerrarTareas(orgId, inv.id, DE_ENVIO, { cerradaPor: 'respondio' })
+  } catch (e) {
+    console.error('[invitacion] tareas:', e)
+    toast.error('La invitación quedó marcada, pero no se pudieron poner sus tareas en Actividad.')
   }
 }
 

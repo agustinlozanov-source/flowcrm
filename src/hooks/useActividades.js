@@ -94,6 +94,7 @@ export async function crearActividad(orgId, leadId, datos = {}, quien = {}) {
     occurredAt = new Date(), dueAt = null, resumen = '',
     opportunityId = null, pipelineId = null, leadNombre = '',
     ownerUid = null, ownerNombre = '',
+    prospectoId = null, invitacionId = null,
   } = datos
   const d = await addDoc(ref(orgId, leadId), {
     orgId,
@@ -119,6 +120,9 @@ export async function crearActividad(orgId, leadId, datos = {}, quien = {}) {
     createdAt: serverTimestamp(),
     createdByUid: quien.uid || null,
     createdByNombre: quien.nombre || '',
+    /* El médico de Prospección del que viene, para que la siguiente tarea
+       siga mostrando su guion y su interés (ver src/lib/tareasProspeccion.js). */
+    ...(prospectoId ? { origen: 'prospeccion', prospectoId, invitacionId } : {}),
   })
   return d.id
 }
@@ -293,7 +297,8 @@ export function usePendientes(uid = null) {
   /* Lo archivado sale de la lista pero no de la base: hay que poder verlo y
      devolverlo, o archivar se vuelve un borrado con otro nombre. */
   const archivadas = useMemo(
-    () => mias.filter(a => a.estado === 'cancelada'),
+    // Las que cerró el sistema (agendó su demo, respondió) no las archivó nadie.
+    () => mias.filter(a => a.estado === 'cancelada' && !a.cerradaPor),
     [mias],
   )
 

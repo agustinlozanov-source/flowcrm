@@ -24,6 +24,7 @@ import clsx from 'clsx'
 import {
   MessageCircle, Phone, Mail, Calendar, CheckSquare,
   Check, AlertTriangle, ExternalLink, Archive, Download, Upload, RotateCcw,
+  FileText, Stethoscope,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Topbar from '../components/Topbar'
@@ -38,6 +39,13 @@ import { usePipeline } from '@/hooks/usePipeline'
 import { useTeam } from '@/hooks/useTeam'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useAuthStore } from '@/store/authStore'
+import { useMedicosDeActividad } from '@/features/prospeccion/useMedicosDeActividad'
+import GuionLlamada from '@/features/prospeccion/GuionLlamada'
+import CerrarTareaProspecto from '@/features/prospeccion/CerrarTareaProspecto'
+import Interes from '@/features/prospeccion/Interes'
+import { numerosDe } from '@/lib/tareasProspeccion'
+import { nombreEspecialidad } from '@/lib/prospeccion'
+import { mensajeSeguimiento, waLink } from '@/lib/invitacion'
 
 const CUBETAS = [
   { id: 'vencida', label: 'Vencidas', tono: 'vencida' },
@@ -70,7 +78,7 @@ export default function ActividadV2() {
   const navigate = useNavigate()
   const { org, user } = useAuthStore()
   const { members = [] } = useTeam()
-  const { todosLosLeads = [] } = usePipeline()
+  const { todosLosLeads = [], discardLead } = usePipeline()
   const { canExportData, canEditAnyLead } = usePermissions()
 
   /* El nombre del responsable se resuelve contra el equipo, no se lee del
@@ -105,6 +113,12 @@ export default function ActividadV2() {
   const [verFiltros, setVerFiltros] = useState(false)
 
   const { porCubeta, archivadas, cargando, error } = usePendientes(quien)
+  const [guion, setGuion] = useState(null)
+
+  /* Las tareas que vienen de Prospección traen a su médico: el número que
+     conviene marcar, su invitación y su guion. */
+  const enPantalla = useMemo(() => Object.values(porCubeta).flat(), [porCubeta])
+  const medicoDe = useMedicosDeActividad(org?.id, enPantalla)
   const { items: esperando, error: errorEsperando } = useEsperandoRespuesta()
 
   /* El lead completo, para que la fila sepa a qué teléfono llamar y a qué
@@ -248,6 +262,23 @@ export default function ActividadV2() {
   const acciones = (a) => {
     const lead = porId[a.leadId]
     const out = []
+    const m = medicoDe(a)
+    if (m) {
+      const { celular, consultorio } = numerosDe(m.p)
+      const enlace = m.inv ? `${window.location.origin}/invitacion/${org.id}/${m.inv.id}` : ''
+      if (a.tipo === 'whatsapp' && celular) {
+        const texto = a.motivo === 'seguimiento' && m.inv ? mensajeSeguimiento(m.inv, enlace) : ''
+        out.push({ id: 'wa', Icon: MessageCircle, titulo: texto ? 'Mandarle el seguimiento por WhatsApp' : `Escribirle a ${celular}`, hacer: () => window.open(waLink(celular, texto), '_blank', 'noopener') })
+      }
+      if (a.tipo === 'llamada') {
+        out.push({ id: 'guion', Icon: FileText, titulo: 'Ver el guion de la llamada', hacer: () => setGuion(a) })
+        if (celular) out.push({ id: 'tel', Icon: Phone, titulo: `Llamar a su celular: ${celular}`, hacer: () => { window.location.href = `tel:${celular}` } })
+        if (consultorio) out.push({ id: 'tel2', Icon: Phone, titulo: `Llamar al consultorio: ${consultorio}`, hacer: () => { window.location.href = `tel:${consultorio}` } })
+      }
+      out.push({ id: 'ficha', Icon: Stethoscope, titulo: 'Abrir su ficha en Prospección', hacer: () => navigate(`/prospeccion?medico=${a.prospectoId}`) })
+      out.push({ id: 'lead', Icon: ExternalLink, titulo: 'Abrir la tarjeta', hacer: () => navigate(`/pipeline?lead=${a.leadId}`) })
+      return out
+    }
     if (a.tipo === 'whatsapp') {
       out.push({ id: 'wa', Icon: MessageCircle, titulo: 'Abrir la conversación', hacer: () => navigate(`/inbox?lead=${a.leadId}`) })
     }
@@ -498,9 +529,14 @@ export default function ActividadV2() {
                     </span>
                     <div className="pv2-act-fila__contacto">
                       <div className="pv2-act-fila__nombre">{a.leadNombre || nombreDe(lead)}</div>
-                      {lead?.company && <div className="pv2-act-fila__empresa">{lead.company}</div>}
+                      {a.prospectoId
+                        ? <div className="pv2-act-fila__empresa">Prospección{medicoDe(a)?.p?.especialidad ? ` · ${medicoDe(a).p.especialidadNombre || nombreEspecialidad(medicoDe(a).p.especialidad)}` : ''}</div>
+                        : lead?.company && <div className="pv2-act-fila__empresa">{lead.company}</div>}
                     </div>
-                    <div className="pv2-act-fila__texto">{a.resumen || 'Sin detalle'}</div>
+                    <div className="pv2-act-fila__texto">
+                      {a.resumen || 'Sin detalle'}
+                      {medicoDe(a)?.inv && <div style={{ marginTop: 4 }}><Interes inv={medicoDe(a).inv} /></div>}
+                    </div>
                     <div className="pv2-act-fila__dueno" title={responsable(a) || 'Sin asignar'}>
                       {responsable(a)
                         ? <><OwnerAvatar name={responsable(a)} size={20} /><span>{responsable(a)}</span></>
@@ -595,7 +631,28 @@ export default function ActividadV2() {
         />
       )}
 
-      {completando && (
+      {completando?.prospectoId && (
+        <CerrarTareaProspecto
+          orgId={org.id}
+          a={completando}
+          p={medicoDe(completando)?.p}
+          inv={medicoDe(completando)?.inv}
+          quien={quienSoy}
+          descartar={discardLead}
+          onCerrar={() => setCompletando(null)}
+        />
+      )}
+
+      {guion && (
+        <GuionLlamada
+          p={medicoDe(guion)?.p}
+          inv={medicoDe(guion)?.inv}
+          quien={user?.displayName || nombreDeMiembro[user?.uid] || ''}
+          onCerrar={() => setGuion(null)}
+        />
+      )}
+
+      {completando && !completando.prospectoId && (
         <ActividadDialog
           titulo="¿Qué pasó?"
           subtitulo={`${etiquetaTipo(completando.tipo)} · ${completando.leadNombre || 'Sin nombre'}`}

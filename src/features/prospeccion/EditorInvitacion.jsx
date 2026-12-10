@@ -23,6 +23,7 @@ import FotoMedico from './FotoMedico'
 import InvitacionDoc from './InvitacionDoc'
 import { EditorGoogle, useInterruptorGoogle } from './GoogleEnInvitacion'
 import EstadoInvitacion, { cambiarEstado } from './EstadoInvitacion'
+import { cerrarTareas } from './tareas'
 
 const idAleatorio = () => Array.from(crypto.getRandomValues(new Uint8Array(15)), b => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 57]).join('')
 
@@ -234,6 +235,11 @@ export default function EditorInvitacion({ orgId, uid, prospecto: p, alCambiarFo
   const marcar = (campo) => {
     setEstado(s => ({ ...s, [campo]: Date.now() }))
     updateDoc(doc(db, 'organizations', orgId, 'invitaciones', id), { [campo]: serverTimestamp() }).catch(() => {})
+    // Lo mismo que cerrarla desde Actividad.
+    const hecho = campo === 'seguimientoEn'
+      ? [['seguimiento'], 'Se le mandó el seguimiento por WhatsApp']
+      : [['llamada', 'interes'], 'Se le llamó']
+    cerrarTareas(orgId, id, hecho[0], { estado: 'hecha', resumen: hecho[1] }).catch(e => console.error('[invitacion] tareas:', e))
   }
 
   const mensaje = enlace ? mensajeWhatsApp(inv, enlace) : ''

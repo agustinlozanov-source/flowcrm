@@ -13,6 +13,7 @@
  */
 const admin = require('firebase-admin')
 const { initDb } = require('./lib/firebase')
+const { llamaleYa } = require('./lib/tareasProspeccion')
 
 const responder = (statusCode, datos) => ({
   statusCode,
@@ -64,6 +65,8 @@ exports.handler = async (event) => {
         cambio.recorrido = admin.firestore.FieldValue.arrayUnion({ e: evento, ...d, t: admin.firestore.Timestamp.now() })
       }
       await ref.update(cambio)
+      // Si con esto llegó a «Llámale ya», su llamada aparece hoy en Actividad.
+      await llamaleYa(db, o, ref).catch(e => console.error('[invitacion] llámale ya:', e.message))
       return responder(200, { ok: true })
     }
 

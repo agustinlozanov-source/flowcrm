@@ -8,6 +8,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
+import { useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { Plus, Upload, Search, Users, CheckCircle2, Clock, XCircle, ArrowRightCircle, X, Download, ExternalLink, AlertTriangle, Mail, Eye, Pencil, Copy, Trash2, RotateCcw } from 'lucide-react'
 import EditorInvitacion from '@/features/prospeccion/EditorInvitacion'
@@ -81,6 +82,16 @@ export default function Prospeccion() {
   const [fPerfil, setFPerfil] = useState('')
   const [orden, setOrden] = useState('recientes')
   const [abierto, setAbierto] = useState(null) // prospecto | 'nuevo'
+  // Desde Actividad se llega con ?medico=<id>: se abre su ficha.
+  const [params, setParams] = useSearchParams()
+  useEffect(() => {
+    const id = params.get('medico')
+    if (!id || !lista) return
+    const p = lista.find(x => x.id === id)
+    if (p) setAbierto(p)
+    else toast.error('Ese médico ya no está en la base')
+    setParams(prev => { prev.delete('medico'); return prev }, { replace: true })
+  }, [params, lista])
   const [importando, setImportando] = useState(false)
   const [configurando, setConfigurando] = useState(false)
   const [invitar, setInvitar] = useState(null)
