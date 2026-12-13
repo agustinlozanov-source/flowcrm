@@ -8,7 +8,9 @@
  * degradado del logo como acento, Plus Jakarta Sans 800 en títulos e Inter
  * en texto. */
 import { useEffect, useRef, useState } from 'react'
+import { BadgePercent, Clock, Compass, Gift, Globe, Plus, Receipt, Repeat, Wrench } from 'lucide-react'
 import { ARRANQUES, DIAS_ARRANQUE, FASES, FILAS_ARRANQUE, PLANES, RESPUESTAS, pesos } from './secuencia'
+import { cuenta } from './ofertaVigente'
 
 const ANCHO = 1600
 const ALTO = 900
@@ -222,6 +224,92 @@ function Oferta({ d, r, plan }) {
   )
 }
 
+/* La propuesta: la oferta natural más la vigente, como una cuenta.
+ * A la izquierda lo que incluye, con su valor; a la derecha la suma, el
+ * descuento de la oferta vigente y lo que paga. Todo sale de cuenta(): cambia
+ * en vivo con el arranque y los extras que marca quien presenta. */
+const ICONO_ARRANQUE = { consultoria: Compass, implementacion: Wrench }
+const ICONO_EXTRA = { web: Globe }
+const LOGO_EXTRA = { web: '/demo/ohmysite-negativo.webp' }
+
+function Propuesta({ d, r, plan }) {
+  const { arranque, extras, tramos } = cuenta(r)
+  const IconoArranque = ICONO_ARRANQUE[arranque.id] || Compass
+  const [mejor, ...otros] = tramos
+  const condicion = (cuando) => cuando === 'hoy' ? 'si decide hoy' : `si decide antes del ${d.venceCorto}`
+  const descuentos = extras
+    .map(e => ({ ...e, menos: e.valor - (e.precio[arranque.id] ?? e.valor) }))
+    .filter(e => e.menos > 0)
+  const valor = mejor.valor
+  return (
+    <Marco eyebrow={`Su propuesta · ${d.trato}`} titulo={`Así arrancamos su ${d.c}`} compacta>
+      <div className="lam-prop">
+        <div className="lam-prop__lista">
+          <div className="lam-item">
+            <i className="lam-item__icono"><IconoArranque size={34} strokeWidth={2} /></i>
+            <div className="lam-item__texto">
+              <span>La forma de arranque</span>
+              <h2>{arranque.nombre}</h2>
+              <p>{arranque.filas.hacemos}. Listo en {DIAS_ARRANQUE} días.</p>
+            </div>
+            <strong>{pesos(arranque.precio)}</strong>
+          </div>
+          {extras.map(e => {
+            const Icono = ICONO_EXTRA[e.id] || Gift
+            return (
+              <div key={e.id} className="lam-item lam-item--extra">
+                <b className="lam-item__mas"><Plus size={22} strokeWidth={3} /></b>
+                <i className="lam-item__icono"><Icono size={34} strokeWidth={2} /></i>
+                <div className="lam-item__texto">
+                  <span>Oferta vigente</span>
+                  <h2>{e.nombre}</h2>
+                  <p>{e.incluye}.</p>
+                  {LOGO_EXTRA[e.id] && <em className="lam-item__marca"><img src={LOGO_EXTRA[e.id]} alt="" /> {e.de}</em>}
+                </div>
+                <strong>{pesos(e.valor)}</strong>
+              </div>
+            )
+          })}
+          <div className="lam-item lam-item--mes">
+            <i className="lam-item__icono"><Repeat size={30} strokeWidth={2} /></i>
+            <div className="lam-item__texto">
+              <span>Aparte, cada mes desde el arranque</span>
+              <h2>Su mensualidad</h2>
+              <p>Plan {plan.nombre}: {plan.leads.toLocaleString('es-MX')} pacientes nuevos al mes, {plan.usuarios} {plan.usuarios === 1 ? 'usuario' : 'usuarios'}. IVA incluido.</p>
+            </div>
+            <strong>{pesos(plan.precio)}<small>/mes</small></strong>
+          </div>
+        </div>
+
+        <div className="lam-cuenta">
+          <h3><Receipt size={26} strokeWidth={2.2} /> Su inversión para arrancar</h3>
+          <div className="lam-cuenta__fila"><span>{arranque.nombre}</span><b>{pesos(arranque.precio)}</b></div>
+          {extras.map(e => <div key={e.id} className="lam-cuenta__fila"><span>{e.nombre}</span><b>{pesos(e.valor)}</b></div>)}
+          <div className="lam-cuenta__fila lam-cuenta__fila--sub"><span>Valor total</span><b>{pesos(valor)}</b></div>
+          {descuentos.map(e => (
+            <div key={e.id} className="lam-cuenta__fila lam-cuenta__fila--menos">
+              <span>{e.precio[arranque.id] === 0 ? `${e.nombre}, incluida` : `${e.nombre}, al ${Math.round(100 * e.menos / e.valor)} %`}{e.cuando === 'hoy' && <small><Clock size={15} strokeWidth={2.4} /> {condicion(e.cuando)}</small>}</span>
+              <b>−{pesos(e.menos)}</b>
+            </div>
+          ))}
+          <div className="lam-cuenta__total">
+            {descuentos.length > 0 && <p className="lam-cuenta__vence"><Clock size={18} strokeWidth={2.4} /> {mejor.id === 'hoy' ? 'Solo en esta llamada' : `Vigente hasta el ${d.venceCorto}`}</p>}
+            <span>Usted paga</span>
+            <strong>{pesos(mejor.paga)}<small> + IVA</small></strong>
+            {mejor.ahorra > 0 && <em><BadgePercent size={20} strokeWidth={2.4} /> Se ahorra {pesos(mejor.ahorra)}</em>}
+          </div>
+          {descuentos.length > 0 && otros.map(t => (
+            <p key={t.id} className="lam-cuenta__otro">
+              {t.id === 'plazo' ? `Si decide antes del ${d.venceCorto}` : 'Después de esa fecha'}: {pesos(t.paga)} + IVA
+            </p>
+          ))}
+        </div>
+        <img className="lam-prop__flowi" src="/demo/flowi-senala.webp" alt="" />
+      </div>
+    </Marco>
+  )
+}
+
 /** La lámina de un paso. `d` es el contexto del médico (secuencia.js),
  *  `r` sus respuestas. */
 export default function Lamina({ tipo, d, r = {}, eligiendo, onElegirFase }) {
@@ -234,6 +322,7 @@ export default function Lamina({ tipo, d, r = {}, eligiendo, onElegirFase }) {
     case 'sistema': return <Sistema />
     case 'banco': return <Banco />
     case 'oferta': return <Oferta d={d} r={r} plan={d.plan} />
+    case 'propuesta': return <Propuesta d={d} r={r} plan={d.plan} />
     default: return null
   }
 }

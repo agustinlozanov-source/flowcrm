@@ -1,0 +1,92 @@
+/* La propuesta pública. Se abre casi siempre desde WhatsApp, en el teléfono:
+ * primero una columna, y en pantalla ancha la lista y el ticket lado a lado.
+ * Misma identidad que las láminas del demo. */
+.pp {
+  --grad: linear-gradient(90deg, #1AAB99, #0066FF 55%, #3533CD);
+  min-height: 100vh; background: #070708; color: #fff; font-family: 'Inter', sans-serif;
+  padding: 0 18px 40px; box-sizing: border-box; position: relative;
+}
+.pp::before { content: ''; position: fixed; left: 0; right: 0; top: 0; height: 5px; background: var(--grad); z-index: 2; }
+.pp h1, .pp h2, .pp h3 { font-family: 'Plus Jakarta Sans', sans-serif; margin: 0; }
+.pp p { margin: 0; }
+.pp--centro { display: grid; place-content: center; justify-items: center; gap: 18px; text-align: center; color: rgba(255,255,255,.7); }
+.pp > * { max-width: 1080px; margin-left: auto; margin-right: auto; }
+
+.pp-cabeza { display: flex; justify-content: space-between; align-items: center; padding: 26px 0 8px; }
+.pp-logo { height: 30px; }
+.pp-cabeza span { font-size: 13px; font-weight: 600; color: rgba(255,255,255,.55); letter-spacing: .3px; }
+.pp-equipo { background: #3a2c05; color: #ffd166; font-size: 13px; padding: 8px 12px; border-radius: 10px; }
+
+.pp-hero { padding: 26px 0 8px; }
+.pp-eyebrow { display: block; font-weight: 600; font-size: 15px; margin-bottom: 8px; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.pp-hero h1 { font-size: clamp(32px, 6vw, 52px); font-weight: 800; letter-spacing: -1px; line-height: 1.05; }
+.pp-vence { margin-top: 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; background: #10132e; border: 1px solid #2a3380; border-radius: 16px; padding: 14px 18px; }
+.pp-vence p { font-size: 15px; line-height: 1.45; color: #c9ccf2; }
+.pp-vence p svg { vertical-align: -3px; margin-right: 6px; }
+.pp-vence b { color: #fff; }
+.pp-falta { display: flex; gap: 8px; }
+.pp-falta span { display: flex; flex-direction: column; align-items: center; min-width: 58px; background: #070708; border-radius: 10px; padding: 6px 8px; font-size: 11px; color: rgba(255,255,255,.55); }
+.pp-falta b { font: 800 24px 'Plus Jakarta Sans', sans-serif; color: #fff; }
+.pp-vencio { margin-top: 16px; font-size: 15px; color: #ffd166; background: #2a2205; border-radius: 12px; padding: 12px 16px; }
+
+.pp-gracias { margin: 30px auto 10px; text-align: center; background: #0c1a19; border: 2px solid #1AAB99; border-radius: 22px; padding: 34px 22px; display: grid; justify-items: center; gap: 12px; color: #4fd8c6; }
+.pp-gracias h1 { color: #fff; font-size: clamp(26px, 5vw, 38px); }
+.pp-gracias p { color: rgba(255,255,255,.75); max-width: 52ch; }
+
+.pp-cuerpo { display: grid; gap: 20px; margin-top: 24px; }
+@media (min-width: 880px) { .pp-cuerpo { grid-template-columns: 1fr 400px; align-items: start; } }
+.pp-lista { display: flex; flex-direction: column; gap: 14px; }
+.pp-item { position: relative; display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; align-items: start; background: #141417; border: 1px solid #26262c; border-radius: 18px; padding: 16px 18px; }
+.pp-item > strong { grid-column: 2; font: 800 24px 'Plus Jakarta Sans', sans-serif; }
+@media (min-width: 560px) { .pp-item { grid-template-columns: auto 1fr auto; align-items: center; } .pp-item > strong { grid-column: auto; white-space: nowrap; } }
+.pp-item > strong small { font-size: 14px; font-weight: 500; color: rgba(255,255,255,.55); margin-left: 3px; }
+.pp-item__icono { display: grid; place-items: center; width: 50px; height: 50px; border-radius: 14px; background: var(--grad); font-style: normal; }
+.pp-item__texto span { display: block; font-size: 12.5px; font-weight: 600; letter-spacing: .3px; color: rgba(255,255,255,.5); }
+.pp-item__texto h2 { font-size: 22px; font-weight: 800; }
+.pp-item__texto p { font-size: 14px; line-height: 1.4; color: rgba(255,255,255,.65); margin-top: 3px; }
+.pp-item__mas { position: absolute; top: -15px; left: 34px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #070708; border: 2px solid #26262c; }
+.pp-item--extra { border: 2px solid #1AAB99; background: #0c1a19; }
+.pp-item--extra .pp-item__texto span { color: #4fd8c6; }
+.pp-item__marca { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12.5px; font-weight: 600; font-style: normal; color: rgba(255,255,255,.7); }
+.pp-item__marca img { height: 30px; }
+.pp-item--mes { background: transparent; border-style: dashed; }
+.pp-item--mes .pp-item__icono { background: #26262c; }
+
+.pp-ticket { background: #F5F5F7; color: #070708; border-radius: 22px; padding: 22px 22px 24px; display: flex; flex-direction: column; gap: 9px; }
+@media (min-width: 880px) { .pp-ticket { position: sticky; top: 20px; } }
+.pp-ticket h3 { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 800; margin-bottom: 4px; }
+.pp-fila { display: flex; justify-content: space-between; gap: 14px; font-size: 15px; }
+.pp-fila b { white-space: nowrap; font-weight: 700; }
+.pp-fila--sub { border-top: 2px solid #d4d4da; padding-top: 8px; font-weight: 700; }
+.pp-fila--menos { color: #0b8a7a; font-weight: 600; }
+.pp-total { border-top: 4px solid #070708; padding-top: 12px; margin-top: 4px; display: flex; flex-direction: column; gap: 2px; }
+.pp-total span { font-weight: 700; color: #3a3a42; }
+.pp-total strong { font: 800 42px/1.05 'Plus Jakarta Sans', sans-serif; letter-spacing: -1px; }
+.pp-total small { font-size: 13.5px; color: #55555e; }
+.pp-total em { align-self: flex-start; display: flex; align-items: center; gap: 6px; margin-top: 8px; font-weight: 700; font-style: normal; font-size: 14px; color: #fff; background: #0b8a7a; border-radius: 999px; padding: 6px 12px; }
+
+.pp-pago { margin-top: 34px; }
+.pp-pago > h2 { font-size: 26px; font-weight: 800; margin-bottom: 14px; }
+.pp-opciones { display: grid; gap: 14px; }
+@media (min-width: 760px) { .pp-opciones { grid-template-columns: 1fr 1fr; align-items: start; } }
+.pp-opcion { background: #141417; border: 1px solid #26262c; border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+.pp-opcion h3 { display: flex; align-items: center; gap: 10px; font-size: 21px; font-weight: 800; }
+.pp-opcion > p { font-size: 14px; line-height: 1.45; color: rgba(255,255,255,.65); }
+.pp-msi { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; background: var(--grad); border-radius: 999px; padding: 5px 11px; }
+.pp-msi--spei { background: #26262c; }
+.pp-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; border: 0; border-radius: 14px; background: var(--grad); color: #fff; font: 700 16px 'Inter', sans-serif; cursor: pointer; text-decoration: none; padding: 0 18px; }
+.pp-btn:disabled { opacity: .6; cursor: wait; }
+.pp-btn--claro { background: #F5F5F7; color: #070708; }
+.pp-seguro { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12.5px; color: rgba(255,255,255,.5); }
+.pp-datos { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; background: #070708; border-radius: 14px; padding: 14px 16px; }
+.pp-datos dt { font-size: 13px; color: rgba(255,255,255,.5); padding-top: 6px; }
+.pp-datos dd { margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pp-copiar { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; border: 1px solid #26262c; background: #141417; color: #fff; cursor: pointer; }
+
+.pp-pie { margin-top: 40px; display: grid; gap: 14px; justify-items: start; position: relative; padding-right: 110px; }
+.pp-pie > p { font-size: 12.5px; color: rgba(255,255,255,.45); }
+.pp-asesor { display: flex; align-items: center; gap: 12px; color: #fff; text-decoration: none; background: #141417; border: 1px solid #26262c; border-radius: 16px; padding: 12px 16px; }
+.pp-asesor img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; }
+.pp-asesor span { display: flex; flex-direction: column; }
+.pp-asesor small { font-size: 12.5px; color: rgba(255,255,255,.55); }
+.pp-flowi { position: absolute; right: 0; bottom: -10px; height: 140px; pointer-events: none; }

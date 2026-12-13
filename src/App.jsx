@@ -30,6 +30,7 @@ import Trafficker from '@/pages/Trafficker'
 import Scorecard from '@/pages/Scorecard'
 import Prospeccion from '@/pages/Prospeccion'
 import InvitacionPublica from '@/pages/InvitacionPublica'
+import PropuestaPublica from '@/pages/PropuestaPublica'
 import Presentador from '@/features/demo/Presentador'
 import { MuestraLaminas, MuestraPantalla } from '@/features/demo/Muestra'
 import LandingPages from '@/pages/LandingPages'
@@ -138,6 +139,9 @@ export default function App() {
 
         {/* La invitación que abre un médico prospecto: sin sesión. */}
         <Route path="/invitacion/:orgId/:id" element={<InvitacionPublica />} />
+
+        {/* La propuesta que le llega al médico al colgar la demo: sin sesión. */}
+        <Route path="/propuesta/:orgId/:id" element={<PropuestaPublica />} />
 
         {/* Catch all */}
         <Route path="*" element={<Navigate to="/pipeline" replace />} />

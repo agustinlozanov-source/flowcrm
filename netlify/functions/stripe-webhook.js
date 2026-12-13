@@ -335,6 +335,40 @@ exports.handler = async (event) => {
 
       // ── Checkout completed → suscripción activa ───────────────────────────
       case 'checkout.session.completed': {
+        // Una propuesta de cierre pagada con tarjeta (propuesta-pagar.js).
+        if (data.metadata?.propuestaId) {
+          const { propuestaId, propuestaOrg } = data.metadata
+          const refProp = db.collection('organizations').doc(propuestaOrg).collection('propuestas').doc(propuestaId)
+          await refProp.update({
+            pago: {
+              estado: data.payment_status === 'paid' ? 'pagada' : 'procesando',
+              metodo: 'tarjeta',
+              monto: (data.amount_total || 0) / 100,
+              sesion: data.id,
+              pagadaEn: admin.firestore.FieldValue.serverTimestamp(),
+            },
+          })
+          // A quien cerró: lo pendiente de esa propuesta ya no hace falta, y
+          // le toca agendar el arranque.
+          const prop = (await refProp.get()).data() || {}
+          if (data.payment_status === 'paid' && prop.leadId) {
+            const acts = db.collection('organizations').doc(propuestaOrg).collection('leads').doc(prop.leadId).collection('activities')
+            const pendientes = await acts.where('propuestaId', '==', propuestaId).get()
+            await Promise.all(pendientes.docs.filter(d => d.data().estado === 'pendiente')
+              .map(d => d.ref.update({ estado: 'cancelada', cerradaPor: 'pago', editedAt: admin.firestore.FieldValue.serverTimestamp() })))
+            const lead = (await db.collection('organizations').doc(propuestaOrg).collection('leads').doc(prop.leadId).get()).data() || {}
+            await acts.doc(`prop_${propuestaId}_pagada`).set({
+              orgId: propuestaOrg, leadId: prop.leadId, leadNombre: lead.name || lead.nombre || prop.medico?.nombre || '', pipelineId: lead.pipelineId || null, opportunityId: null,
+              tipo: 'whatsapp', estado: 'pendiente', occurredAt: null, dueAt: admin.firestore.Timestamp.now(),
+              resumen: `Pagó su propuesta ${prop.codigo} con tarjeta: agéndele el arranque`,
+              ownerUid: prop.cierra?.uid || lead.assignedTo || null, ownerNombre: prop.cierra?.nombre || '',
+              createdAt: admin.firestore.FieldValue.serverTimestamp(), createdByUid: null, createdByNombre: '',
+              origen: 'propuesta', motivo: 'pagada', prospectoId: prop.prospectoId || null, propuestaId,
+            })
+          }
+          break
+        }
+
         const orgId = data.metadata?.orgId
         if (!orgId) break
 

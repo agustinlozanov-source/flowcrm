@@ -17,6 +17,7 @@
 import { RECORRIDO } from './recorrido'
 import { trato } from '@/lib/invitacion'
 import { nombreEspecialidad } from '@/lib/prospeccion'
+import { VIGENCIA_HORAS, extrasActivos, venceCorto, venceLargo } from './ofertaVigente'
 
 /* ── La oferta ────────────────────────────────────────────────────────────
  * Los precios salen del catálogo de la cuenta de Flow Hub (Catálogo en el
@@ -107,6 +108,9 @@ export function contexto(medico = {}, r = {}) {
     plan,
     fecha: fechaLarga(r.fecha),
     fechaFin: fechaLarga(r.fecha, DIAS_ARRANQUE),
+    vence: venceLargo(r.vence),
+    venceCorto: venceCorto(r.vence),
+    extras: extrasActivos(r),
   }
 }
 
@@ -347,10 +351,24 @@ export const PASOS = [
       ['dice', d => `Después está el plan mensual, que crece con el número de pacientes que le escriben. Por lo que me contó de sus mensajes, el que le corresponde es el plan ${d.plan.nombre}, de ${d.plan.leads.toLocaleString('es-MX')} pacientes nuevos al mes. Si su ${d.c} crece, el plan crece con usted. Podemos empezar el ${d.fecha}, y el ${d.fechaFin} ya estaría funcionando.`],
       ['control', 'plan'],
       ['control', 'fecha'],
+    ],
+  },
+  {
+    momento: 9, lamina: 'propuesta',
+    guion: [
+      ['hace', 'La oferta vigente: lo que se suma por un tiempo. La lámina arma la cuenta sola con lo que marques aquí.'],
+      ['dice', 'Ahora, le comparto algo que tenemos vigente en este momento.'],
+      ['dice', d => d.extras.map(e => e.dice).join(' ') || '[Hoy no hay extras vigentes: pasa directo al cierre.]'],
+      ['control', 'extras'],
+      ['control', 'arranque'],
+      ['dice', d => `Lo único es que esto tiene fecha: aplica si decide en las próximas ${VIGENCIA_HORAS} horas, es decir, hasta el ${d.vence}. Aquí ve lo que paga y lo que se ahorra.`],
+      ['control', 'plazo'],
       ['dice', '¿Le parece si lo dejamos agendado?'],
       ['hace', 'Si dice que lo quiere pensar:'],
-      ['dice', 'Claro, es una decisión importante. ¿Qué le gustaría revisar? Si le parece, lo platicamos el [día] a las [hora]. ¿Prefiere que le llame o que le escriba por WhatsApp?'],
-      ['hace', 'Al colgar, registra en Reuniones cómo quedó la demo. La llamada o el mensaje que acordaron queda como actividad, con su fecha.'],
+      ['dice', d => `Claro, es una decisión importante. Le mando por WhatsApp su propuesta con todo esto y la fecha. ¿Qué le gustaría revisar? Si le parece, lo platicamos el [día] a las [hora], antes del ${d.vence}. ¿Prefiere que le llame o que le escriba?`],
+      ['hace', 'Al colgar, crea su propuesta y mándasela por WhatsApp. Ahí ve la misma cuenta, cuánto le queda a la oferta y cómo pagar: con tarjeta, hasta 12 meses sin intereses, o por transferencia.'],
+      ['control', 'enviar'],
+      ['hace', 'Después registra en Reuniones cómo quedó la demo. La llamada o el mensaje que acordaron queda como actividad, con su fecha, antes de que venza la oferta.'],
     ],
   },
 ]

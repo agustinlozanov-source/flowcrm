@@ -118,6 +118,43 @@
 .lam-plan small { font-size: 16px; font-weight: 500; color: rgba(255,255,255,.55); }
 .lam-plan--si { border: 3px solid #0066FF; background: #0d1424; }
 .lam-plan__marca { position: absolute; top: -15px; left: 18px; font: 700 14px 'Inter', sans-serif; background: var(--fh-grad); border-radius: 999px; padding: 5px 12px; }
+/* La propuesta: lo que incluye a la izquierda, la cuenta a la derecha y
+ * Flowi señalando el total. */
+.lam-prop { flex: 1; min-height: 0; position: relative; display: grid; grid-template-columns: 1fr 520px; gap: 34px; align-items: stretch; margin-top: 10px; padding-right: 104px; }
+.lam-prop__lista { display: flex; flex-direction: column; gap: 18px; }
+.lam-item { position: relative; flex: 1; display: flex; align-items: center; gap: 22px; background: #141417; border: 1px solid #26262c; border-radius: 22px; padding: 16px 26px; }
+.lam-item__icono { flex: none; display: grid; place-items: center; width: 70px; height: 70px; border-radius: 18px; background: var(--fh-grad); color: #fff; font-style: normal; }
+.lam-item__texto { flex: 1; min-width: 0; }
+.lam-item__texto span { display: block; font-size: 16px; font-weight: 600; letter-spacing: .3px; color: rgba(255,255,255,.5); }
+.lam-item__texto h2 { font-size: 34px; font-weight: 800; line-height: 1.1; }
+.lam-item__texto p { font-size: 16.5px; line-height: 1.35; color: rgba(255,255,255,.65); margin-top: 4px; }
+.lam-item > strong { font: 800 36px 'Plus Jakarta Sans', sans-serif; white-space: nowrap; }
+.lam-item > strong small { font-size: 18px; font-weight: 500; color: rgba(255,255,255,.55); margin-left: 4px; }
+.lam-item__mas { position: absolute; top: -21px; left: 51px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #070708; border: 2px solid #26262c; color: #fff; z-index: 1; }
+.lam-item--extra { border: 2px solid #1AAB99; background: #0c1a19; }
+.lam-item--extra .lam-item__texto span { color: #4fd8c6; }
+.lam-item__marca { display: flex; align-items: center; gap: 10px; margin-top: 8px; font: 600 15px 'Inter', sans-serif; font-style: normal; color: rgba(255,255,255,.7); }
+.lam-item__marca img { height: 46px; }
+.lam-item--mes { flex: .8; background: transparent; border-style: dashed; }
+.lam-item--mes .lam-item__icono { background: #26262c; }
+
+.lam-cuenta { background: #F5F5F7; color: #070708; border-radius: 26px; padding: 28px 34px; display: flex; flex-direction: column; gap: 10px; }
+.lam-cuenta h3 { display: flex; align-items: center; gap: 10px; font-size: 24px; font-weight: 800; margin-bottom: 6px; }
+.lam-cuenta__fila { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; font-size: 21px; }
+.lam-cuenta__fila b { font: 700 22px 'Plus Jakarta Sans', sans-serif; white-space: nowrap; }
+.lam-cuenta__fila--sub { border-top: 2px solid #d4d4da; padding-top: 10px; font-weight: 700; }
+.lam-cuenta__fila--menos { color: #0b8a7a; font-weight: 600; }
+.lam-cuenta__fila--menos small { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; margin-top: 2px; }
+.lam-cuenta__fila--menos b { font-size: 24px; }
+.lam-cuenta__total { margin-top: auto; border-top: 4px solid #070708; padding-top: 14px; display: flex; flex-direction: column; }
+.lam-cuenta__vence { align-self: flex-start; display: flex; align-items: center; gap: 8px; font: 700 17px 'Inter', sans-serif; color: #3533CD; background: #e4e4fb; border-radius: 999px; padding: 6px 14px; margin-bottom: 10px; }
+.lam-cuenta__total span { font: 700 22px 'Inter', sans-serif; color: #3a3a42; }
+.lam-cuenta__total strong { font: 800 80px/1.05 'Plus Jakarta Sans', sans-serif; letter-spacing: -1.5px; }
+.lam-cuenta__total strong small { font-size: 24px; font-weight: 600; letter-spacing: 0; color: #55555e; }
+.lam-cuenta__total em { align-self: flex-start; display: flex; align-items: center; gap: 8px; margin-top: 8px; font: 700 21px 'Inter', sans-serif; font-style: normal; color: #fff; background: #0b8a7a; border-radius: 999px; padding: 7px 16px; }
+.lam-cuenta__otro { font-size: 17px; color: #55555e; }
+.lam-prop__flowi { position: absolute; right: -20px; bottom: -12px; height: 240px; pointer-events: none; }
+
 .lam-pie--oferta { font-size: 17px; margin-top: 12px; }
 
 /* ── La pestaña que se comparte: la lámina encima de la app ─────────────── */
@@ -175,6 +212,11 @@
 .prs-control { display: flex; flex-wrap: wrap; gap: 6px; }
 .prs-control button { font: 600 13px 'Inter', sans-serif; padding: 8px 12px; border-radius: 8px; border: 1px solid #d9d9de; background: #fff; cursor: pointer; }
 .prs-control button.si { background: #1AAB99; border-color: #1AAB99; color: #fff; }
+.prs-control--plazo { align-items: center; gap: 10px; font-size: 14px; }
+.prs-control--plazo small { flex-basis: 100%; color: #6b6b73; }
+.prs-control a { font: 600 13px 'Inter', sans-serif; padding: 8px 12px; border-radius: 8px; border: 1px solid #d9d9de; background: #fff; color: inherit; text-decoration: none; }
+.prs-control button svg { vertical-align: -2px; }
+.prs-aviso { flex-basis: 100%; font-size: 12.5px; color: #8a6100; }
 .prs-control--fecha { align-items: center; gap: 10px; font-size: 14px; font-weight: 600; }
 
 .prs-lado { display: flex; flex-direction: column; gap: 10px; padding: 20px 22px; border-left: 1px solid #e4e4e8; background: #fff; }

@@ -8,7 +8,7 @@
  * Demo FlowHub, así que no se pueden leer directo. */
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Navigate } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, ExternalLink, Pencil, Square } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Copy, ExternalLink, Pencil, Send, Square } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useAuthStore } from '@/store/authStore'
 import { tieneExtra } from '@/lib/addons'
@@ -16,8 +16,10 @@ import { trato } from '@/lib/invitacion'
 import { ESPECIALIDADES } from '@/lib/prospeccion'
 import { usePresentacion } from './usePresentacion'
 import { useDemo } from './useDemo'
-import { ARRANQUES, FASES, MOMENTOS, PASOS, PLANES, contexto, inicioDe, pesos, planRecomendado } from './secuencia'
+import { ARRANQUES, FASES, MOMENTOS, PASOS, PLANES, contexto, inicioDe, pesos, planElegido, planRecomendado } from './secuencia'
 import { RECORRIDO } from './recorrido'
+import { EXTRAS, cuenta, venceDesde, venceLargo } from './ofertaVigente'
+import { auth } from '@/lib/firebase'
 import Lamina, { Escenario } from './Laminas'
 import './presentacion.css'
 
@@ -25,12 +27,57 @@ const abrirCompartida = () => window.open('/pipeline', 'fh-compartir')
 
 /* ── Los datos del médico ───────────────────────────────────────────────── */
 const VACIO = { tratamiento: 'Dra.', nombre: '', lugar: 'consultorio', atiende: '', especialidad: '', ciudad: '' }
+const CLAVE_DA_LA_DEMO = 'fh-da-la-demo'
+
+/* Quién da la demo: el equipo de la organización donde vive la invitación
+ * (la de Flow Hub). Es quien queda como asesor en la propuesta y a quien le
+ * caen las tareas del cierre. Se recuerda en este navegador. */
+function useEquipo(o) {
+  const [equipo, setEquipo] = useState(null)
+  const [yo, setYo] = useState(null)
+  useEffect(() => {
+    let vivo = true
+    ;(async () => {
+      const u = auth.currentUser
+      if (!u) return
+      const r = await fetch('/.netlify/functions/propuesta', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await u.getIdToken()}` },
+        body: JSON.stringify({ accion: 'equipo', o: o || null }),
+      })
+      const d = await r.json()
+      if (!vivo) return
+      if (!r.ok) { setEquipo([]); return }
+      setEquipo(d.equipo || [])
+      setYo(d.yo || null)
+    })().catch(() => vivo && setEquipo([]))
+    return () => { vivo = false }
+  }, [o])
+  return { equipo, yo }
+}
 
 function DatosMedico({ inicial, alGuardar, textoBoton }) {
   const [m, setM] = useState({ ...VACIO, ...(inicial || {}) })
   const [enlace, setEnlace] = useState('')
   const [trayendo, setTrayendo] = useState(false)
   const campo = (k) => (e) => setM(v => ({ ...v, [k]: e.target.value }))
+  const { equipo, yo } = useEquipo(m.invitacion?.o)
+
+  // Se preselecciona a quien la dio la vez pasada en este navegador, o a
+  // quien tenga el correo de esta sesión.
+  useEffect(() => {
+    if (!equipo?.length) return
+    const actual = equipo.find(x => x.uid === m.cierra?.uid)
+    if (actual) return
+    const guardado = localStorage.getItem(CLAVE_DA_LA_DEMO)
+    const elegido = equipo.find(x => x.uid === guardado) || equipo.find(x => x.uid === yo)
+    if (elegido) setM(v => ({ ...v, cierra: elegido }))
+  }, [equipo, yo]) // eslint-disable-line react-hooks/exhaustive-deps
+  const elegir = (uid) => {
+    const x = (equipo || []).find(e => e.uid === uid) || null
+    if (x) localStorage.setItem(CLAVE_DA_LA_DEMO, x.uid)
+    setM(v => ({ ...v, cierra: x }))
+  }
 
   const traer = async () => {
     const x = enlace.match(/invitacion\/([A-Za-z0-9_-]{6,64})\/([A-Za-z0-9_-]{6,64})/)
@@ -51,6 +98,8 @@ function DatosMedico({ inicial, alGuardar, textoBoton }) {
         lugar: /cl[ií]nica|hospital|centro/i.test(med.atiende || '') ? 'clinica' : 'consultorio',
         especialidad: esp,
         ciudad: med.ciudad || '',
+        invitacion: { o: x[1], i: x[2] },
+        asesor: { nombre: datos.asesor?.nombre || '', puesto: datos.asesor?.puesto || '', foto: datos.asesor?.foto || '', whatsapp: datos.ctas?.asesor || '' },
       }))
       toast.success('Datos de la invitación cargados')
     } catch (e) {
@@ -100,6 +149,20 @@ function DatosMedico({ inicial, alGuardar, textoBoton }) {
         <span>Ciudad</span>
         <input value={m.ciudad} onChange={campo('ciudad')} placeholder="Monterrey" />
       </label>
+      <label className="prs-campo prs-campo--ancho">
+        <span>Quién da la demo</span>
+        <select value={m.cierra?.uid || ''} onChange={e => elegir(e.target.value)} disabled={!equipo}>
+          <option value="">{!equipo ? 'Cargando el equipo…' : 'Elige a quien da la demo'}</option>
+          {(equipo || []).map(x => <option key={x.uid} value={x.uid}>{x.nombre}{x.puesto ? ` · ${x.puesto}` : ''}</option>)}
+        </select>
+        <small>
+          {m.cierra
+            ? (m.cierra.whatsapp
+              ? <>Va como asesor en su propuesta, con el WhatsApp {m.cierra.whatsapp}, y le caen las tareas del cierre.</>
+              : <b className="prs-aviso">No tiene WhatsApp en su perfil del equipo: ponlo ahí antes de mandar la propuesta, o el médico le escribirá al número general.</b>)
+            : (m.invitacion ? 'Del equipo de Flow Hub. Trae primero los datos de la invitación.' : 'Trae primero los datos de su invitación para ver al equipo de Flow Hub.')}
+        </small>
+      </label>
       <div className="prs-datos__pie">
         {listo && <span>Se le saluda como <b>{trato(m.nombre, m.tratamiento)}</b>, y se dice «su {m.lugar === 'clinica' ? 'clínica' : 'consultorio'}».</span>}
         <button type="button" className="prs-btn prs-btn--primario" disabled={!listo} onClick={guardar}>{textoBoton}</button>
@@ -117,7 +180,7 @@ function ConNotas({ texto }) {
   ))
 }
 
-function Control({ cual, r, responder }) {
+function Control({ cual, r, responder, medico }) {
   if (cual === 'fase') {
     return (
       <div className="prs-control">
@@ -153,6 +216,33 @@ function Control({ cual, r, responder }) {
       </div>
     )
   }
+  if (cual === 'extras') {
+    const fuera = r.sinExtras || []
+    if (!EXTRAS.length) return <p className="prs-hace">No hay extras vigentes en la lista.</p>
+    return (
+      <div className="prs-control">
+        {EXTRAS.map(e => {
+          const va = !fuera.includes(e.id)
+          return (
+            <button key={e.id} type="button" className={va ? 'si' : ''} onClick={() => responder('sinExtras', va ? [...fuera, e.id] : fuera.filter(x => x !== e.id))}>
+              {va ? '✓ ' : ''}{e.nombre} · vale {pesos(e.valor)}
+            </button>
+          )
+        })}
+      </div>
+    )
+  }
+  if (cual === 'plazo') {
+    const { tramos } = cuenta(r)
+    return (
+      <div className="prs-control prs-control--plazo">
+        <span>Vence el <b>{venceLargo(r.vence)}</b></span>
+        <button type="button" onClick={() => responder('vence', venceDesde())}>Contar 72 h desde ahora</button>
+        <small>{tramos.map(t => `${t.id === 'despues' ? 'Después' : t.id === 'hoy' ? 'Hoy' : 'En plazo'}: ${pesos(t.paga)}`).join(' · ')}</small>
+      </div>
+    )
+  }
+  if (cual === 'enviar') return <EnviarPropuesta r={r} medico={medico} responder={responder} />
   if (cual === 'fecha') {
     return (
       <label className="prs-control prs-control--fecha">
@@ -164,14 +254,77 @@ function Control({ cual, r, responder }) {
   return null
 }
 
-function Guion({ paso, d, r, responder }) {
+/* La propuesta que se le manda al médico al colgar: se crea en el servidor
+ * con lo que quedó marcado en la lámina, y aquí salen el enlace y el mensaje
+ * para WhatsApp. Se guarda junto a su invitación, si se trajeron sus datos
+ * de ahí; si no, en esta cuenta. */
+function EnviarPropuesta({ r, medico, responder }) {
+  const [creando, setCreando] = useState(false)
+  const hecha = r.propuesta
+  const crear = async () => {
+    setCreando(true)
+    try {
+      const { arranque, extras } = cuenta(r)
+      const plan = planElegido(r)
+      const fin = new Date(); fin.setHours(23, 59, 0, 0)
+      const token = await auth.currentUser.getIdToken()
+      const res = await fetch('/.netlify/functions/propuesta', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          accion: 'crear',
+          invitacion: medico?.invitacion || null,
+          medico,
+          cierra: medico?.cierra?.uid || null,
+          asesor: medico?.cierra || medico?.asesor || null,
+          arranque: { id: arranque.id, nombre: arranque.nombre, precio: arranque.precio, hacemos: arranque.filas.hacemos },
+          extras: extras.map(e => ({ id: e.id, nombre: e.nombre, de: e.de, incluye: e.incluye, valor: e.valor, precio: e.precio[arranque.id] ?? e.valor, cuando: e.cuando })),
+          plan: { id: plan.id, nombre: plan.nombre, leads: plan.leads, usuarios: plan.usuarios, precio: plan.precio },
+          fechaArranque: r.fecha || null,
+          vence: r.vence || venceDesde(),
+          venceHoy: fin.getTime(),
+        }),
+      })
+      const d = await res.json()
+      if (!res.ok) throw new Error(d.error || 'No se pudo crear la propuesta')
+      responder('propuesta', { url: `${window.location.origin}/propuesta/${d.orgId}/${d.id}`, codigo: d.codigo })
+      toast.success(d.tareas ? `Propuesta ${d.codigo} lista. Sus seguimientos quedaron en Actividad de ${medico?.cierra?.nombre || 'quien da la demo'}.` : `Propuesta ${d.codigo} lista`)
+    } catch (e) {
+      toast.error(e.message)
+    } finally {
+      setCreando(false)
+    }
+  }
+  if (!hecha) {
+    return (
+      <div className="prs-control">
+        <button type="button" onClick={crear} disabled={creando}><Send size={13} /> {creando ? 'Creando…' : 'Crear su propuesta para enviar'}</button>
+        {!medico?.invitacion && <small className="prs-aviso">Sin enlace de invitación: la propuesta queda en esta cuenta, sin ficha ni tareas de seguimiento.</small>}
+        {medico?.invitacion && !medico?.cierra && <small className="prs-aviso">No elegiste quién da la demo (en «Datos»): va el asesor de la invitación y no se crean tareas.</small>}
+      </div>
+    )
+  }
+  const mensaje = `${medico?.trato || 'Doctor'}, gracias por su tiempo hoy. Aquí está su propuesta, con lo que platicamos y la fecha en que vence la oferta vigente (${venceLargo(r.vence)}). Puede pagar con tarjeta, hasta 12 meses sin intereses, o por transferencia:\n${hecha.url}`
+  const copiar = (t, que) => navigator.clipboard.writeText(t).then(() => toast.success(`${que} copiado`), () => toast.error('No se pudo copiar'))
+  return (
+    <div className="prs-control prs-control--plazo">
+      <span>Propuesta <b>{hecha.codigo}</b></span>
+      <button type="button" onClick={() => copiar(hecha.url, 'Enlace')}><Copy size={13} /> Enlace</button>
+      <button type="button" onClick={() => copiar(mensaje, 'Mensaje')}><Copy size={13} /> Mensaje de WhatsApp</button>
+      <a href={hecha.url} target="_blank" rel="noreferrer">Abrirla</a>
+      <button type="button" onClick={() => { if (window.confirm('¿Crear otra? La anterior sigue funcionando con lo que tenía.')) responder('propuesta', null) }}>Rehacer con cambios</button>
+    </div>
+  )
+}
+
+function Guion({ paso, d, r, responder, medico }) {
   return (
     <div className="prs-guion">
       {paso.guion.map((l, i) => {
         const [tipo] = l
         if (tipo === 'hace') return <p key={i} className="prs-hace">{l[1]}</p>
         if (tipo === 'titulo') return <h3 key={i}>{l[1]}</h3>
-        if (tipo === 'control') return <Control key={i} cual={l[1]} r={r} responder={responder} />
+        if (tipo === 'control') return <Control key={i} cual={l[1]} r={r} responder={responder} medico={medico} />
         if (tipo === 'pregunta') {
           return (
             <label key={i} className="prs-pregunta">
@@ -232,6 +385,12 @@ export default function Presentador() {
   const pasosDelMomento = PASOS.filter(x => x.momento === p.momento)
   const enMomento = PASOS.slice(0, paso + 1).filter(x => x.momento === p.momento).length
 
+  /* El plazo de la oferta vigente empieza a contar al llegar a la propuesta,
+   * si no se puso antes. Quien presenta lo reinicia al colgar si hace falta. */
+  useEffect(() => {
+    if (activa && p.lamina === 'propuesta' && !respuestas.vence) responder('vence', venceDesde())
+  }, [activa, p.lamina, respuestas.vence, responder])
+
   useEffect(() => {
     if (!activa) return
     const tecla = (e) => {
@@ -277,7 +436,7 @@ export default function Presentador() {
         <img src="/logo.png" alt="Flow Hub" />
         <div className="prs-cabeza__medico">
           <b>{d.trato}</b>
-          <span>{[d.nombreLugar, d.especialidad, d.ciudad].filter(Boolean).join(' · ')}</span>
+          <span>{[d.nombreLugar, d.especialidad, d.ciudad].filter(Boolean).join(' · ')}{medico?.cierra ? ` · Da la demo: ${medico.cierra.nombre}` : ''}</span>
         </div>
         <Reloj inicio={inicio} momento={momento} />
         <div className="prs-cabeza__acciones">
@@ -302,7 +461,7 @@ export default function Presentador() {
             <span>Momento {momento.n} · {momento.min[0]} a {momento.min[1]} min{pasosDelMomento.length > 1 ? ` · parte ${enMomento} de ${pasosDelMomento.length}` : ''}</span>
             <h2>{momento.titulo}</h2>
           </div>
-          <Guion paso={p} d={d} r={respuestas} responder={responder} />
+          <Guion paso={p} d={d} r={respuestas} responder={responder} medico={medico} />
         </main>
 
         <aside className="prs-lado">
