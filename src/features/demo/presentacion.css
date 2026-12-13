@@ -215,7 +215,8 @@
 .prs-control--plazo { align-items: center; gap: 10px; font-size: 14px; }
 .prs-control--plazo small { flex-basis: 100%; color: #6b6b73; }
 .prs-control a { font: 600 13px 'Inter', sans-serif; padding: 8px 12px; border-radius: 8px; border: 1px solid #d9d9de; background: #fff; color: inherit; text-decoration: none; }
-.prs-control button svg { vertical-align: -2px; }
+/* Tailwind pone los svg en block: sin esto el ícono queda encima del texto. */
+.prs-control button, .prs-control a { display: inline-flex; align-items: center; gap: 6px; }
 .prs-aviso { flex-basis: 100%; font-size: 12.5px; color: #8a6100; }
 .prs-control--fecha { align-items: center; gap: 10px; font-size: 14px; font-weight: 600; }
 

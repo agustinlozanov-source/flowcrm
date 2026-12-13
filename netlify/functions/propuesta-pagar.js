@@ -54,7 +54,9 @@ exports.handler = async (event) => {
       success_url: `${pagina}?pago=listo`,
       cancel_url: pagina,
     })
-    await snap.ref.update({ 'pago.ultimaSesion': sesion.id, 'pago.montoIntentado': m.total })
+    // Cada sesión guarda su cuenta: si abre el pago dos veces, una en plazo y
+    // otra fuera, se factura la que de verdad pagó.
+    await snap.ref.update({ 'pago.ultimaSesion': sesion.id, [`pago.sesiones.${sesion.id}`]: { cuenta: m, en: Date.now() } })
     return responder(200, { url: sesion.url })
   } catch (e) {
     console.error('[propuesta-pagar]', e)

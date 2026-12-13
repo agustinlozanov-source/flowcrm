@@ -15,6 +15,7 @@ const crypto = require('crypto')
 const admin = require('firebase-admin')
 const { initDb } = require('./lib/firebase')
 const { montos } = require('./lib/propuesta')
+const { marcarPagada, facturar } = require('./lib/propuestaPago')
 
 const responder = (statusCode, datos) => ({
   statusCode,
@@ -39,7 +40,9 @@ function publica(p, ahora = Date.now()) {
     venceHoy: p.venceHoy?.toMillis?.() || null,
     asesor: p.asesor || null,
     pagada: p.pago?.estado === 'pagada',
-    cuenta: m,
+    metodo: p.pago?.metodo || null,
+    factura: p.factura?.estado || (p.fiscal ? 'al-pagar' : null),
+    cuenta: p.pago?.estado === 'pagada' && p.pago.cuenta ? p.pago.cuenta : m,
   }
 }
 
@@ -99,6 +102,61 @@ async function tareasDeCierre(db, orgId, propuesta) {
     acts.doc(`prop_${id}_seguimiento`).set({ ...comun, tipo: 'whatsapp', motivo: 'seguimiento', dueAt: Timestamp.fromMillis(Math.max(manana, Date.now() + 2 * HORA)), resumen: `Seguimiento de su propuesta ${codigo}: ¿pudo revisarla? ¿Le quedó alguna duda?` }),
     acts.doc(`prop_${id}_vence`).set({ ...comun, tipo: 'llamada', motivo: 'vence', dueAt: Timestamp.fromMillis(vence - 6 * HORA), resumen: `Su oferta vence hoy (${codigo}): llamada para su decisión` }),
   ])
+}
+
+const RFC = /^([A-ZÑ&]{3,4})\d{6}[A-Z\d]{3}$/
+const REGIMENES = ['601', '603', '605', '606', '612', '614', '616', '621', '626']
+
+/** El médico deja sus datos para la factura. Si ya pagó, se timbra en ese
+ *  momento; si no, al pagar. */
+async function datosFiscales(db, datos) {
+  const { o, i } = datos
+  if (!valido(o) || !valido(i)) return responder(400, { error: 'Enlace inválido' })
+  const f = datos.fiscal || {}
+  const fiscal = {
+    rfc: String(f.rfc || '').trim().toUpperCase().replace(/[\s-]/g, ''),
+    razonSocial: texto(f.razonSocial, 200).trim().toUpperCase(),
+    regimen: String(f.regimen || ''),
+    cp: String(f.cp || '').trim(),
+    usoCfdi: /^[A-Z]{1,2}\d{2}$/.test(String(f.usoCfdi || '')) ? f.usoCfdi : 'G03',
+  }
+  const correo = texto(datos.correo, 120).trim()
+  const falta = []
+  if (!RFC.test(fiscal.rfc)) falta.push('el RFC')
+  if (!fiscal.razonSocial) falta.push('la razón social')
+  if (!REGIMENES.includes(fiscal.regimen)) falta.push('el régimen fiscal')
+  if (!/^\d{5}$/.test(fiscal.cp)) falta.push('el código postal')
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(correo)) falta.push('el correo')
+  if (falta.length) return responder(400, { error: `Revise ${falta.join(', ')}.` })
+  const ref = db.collection('organizations').doc(o).collection('propuestas').doc(i)
+  const snap = await ref.get()
+  if (!snap.exists) return responder(404, { error: 'No existe' })
+  if (snap.data().factura?.estado === 'timbrada') return responder(409, { error: 'Su factura ya está hecha. Si necesita un cambio, escríbale a su asesor.' })
+  await ref.update({ fiscal, correoFactura: correo, factura: null })
+  await facturar(ref)
+  const despues = (await ref.get()).data()
+  return responder(200, { ok: true, factura: despues.factura?.estado || 'al-pagar', motivo: despues.factura?.motivo || null })
+}
+
+/** El equipo confirma que llegó la transferencia. Se cobra la cuenta de la
+ *  hora en que el médico pidió los datos de transferencia: si los pidió
+ *  dentro del plazo, conserva su descuento aunque se confirme después. */
+async function confirmarTransferencia(db, event, datos) {
+  const cabecera = event.headers.authorization || event.headers.Authorization || ''
+  const token = cabecera.startsWith('Bearer ') ? cabecera.slice(7) : ''
+  let claims
+  try { claims = await admin.auth().verifyIdToken(token) } catch { return responder(401, { error: 'Inicia sesión de nuevo' }) }
+  const { o, i } = datos
+  if (!valido(o) || !valido(i)) return responder(400, { error: 'Propuesta inválida' })
+  if (claims.orgId !== o && claims.superadmin !== true) return responder(403, { error: 'Esta propuesta no es de tu organización' })
+  const ref = db.collection('organizations').doc(o).collection('propuestas').doc(i)
+  const p = (await ref.get()).data()
+  if (!p) return responder(404, { error: 'No existe la propuesta' })
+  if (p.pago?.estado === 'pagada') return responder(409, { error: 'Ya estaba pagada' })
+  const pidio = p.transferenciaPedidaEn?.toMillis?.() || Date.now()
+  await marcarPagada(db, o, i, { metodo: 'transferencia', calculadaEn: pidio, confirmo: { uid: claims.uid, email: claims.email || '' } })
+  const despues = (await ref.get()).data()
+  return responder(200, { ok: true, factura: despues.factura?.estado || null, motivo: despues.factura?.motivo || null })
 }
 
 async function crear(db, event, datos) {
@@ -192,6 +250,8 @@ exports.handler = async (event) => {
       const datos = JSON.parse(event.body || '{}')
       if (datos.accion === 'crear') return await crear(db, event, datos)
       if (datos.accion === 'equipo') return await equipo(db, event, datos)
+      if (datos.accion === 'fiscal') return await datosFiscales(db, datos)
+      if (datos.accion === 'transferencia') return await confirmarTransferencia(db, event, datos)
 
       const { o, i, evento } = datos
       if (!valido(o) || !valido(i) || !EVENTOS.includes(evento)) return responder(400, { error: 'Evento inválido' })
@@ -201,7 +261,10 @@ exports.handler = async (event) => {
       const ahora = admin.firestore.FieldValue.serverTimestamp()
       await ref.update(evento === 'vista'
         ? { vistas: admin.firestore.FieldValue.increment(1), ultimaVistaEn: ahora, ...(snap.data().primeraVistaEn ? {} : { primeraVistaEn: ahora }) }
-        : { [`clics.${evento}`]: admin.firestore.FieldValue.increment(1), ultimoClicEn: ahora })
+        : {
+          [`clics.${evento}`]: admin.firestore.FieldValue.increment(1), ultimoClicEn: ahora,
+          ...(evento === 'transferencia' && !snap.data().transferenciaPedidaEn ? { transferenciaPedidaEn: ahora } : {}),
+        })
       return responder(200, { ok: true })
     }
 

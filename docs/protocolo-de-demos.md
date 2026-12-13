@@ -35,7 +35,7 @@ Asisten quien decide y quien atiende los mensajes hoy.
 | 3–8 | **El momento que vende**: el prospecto escribe por WhatsApp, desde su celular, al número de demo. El agente le contesta como su negocio y su lead aparece en vivo en la pantalla. |
 | 8–18 | La vida de un lead: etapas, paso a una persona, cita, oportunidad con monto. |
 | 18–25 | La gerencia: Gerente y Scorecard con sus datos de prueba. Lo que su equipo haría mañana y cuánto se le va con su volumen. |
-| 25–30 | Siguiente paso: los tres caminos y fecha de arranque. |
+| 25–30 | El cierre: la fase, el arranque con su plan y fecha, y la oferta vigente con su plazo de 72 horas. |
 
 ### 3. Después: la decisión, sin cuenta de prueba
 
@@ -54,6 +54,35 @@ Todo queda registrado desde Reuniones, en la cita de la demo, con «Iniciar» y
 - En la ficha queda la reunión como actividad hecha, con las notas.
 - Lo acordado queda pendiente en Actividad: la llamada o el WhatsApp de la
   decisión, o confirmar el pago en su fecha.
+
+### La propuesta que paga el médico (13 de diciembre)
+
+Al colgar, quien dio la demo crea su propuesta desde el final del guion y se la
+manda por WhatsApp. Es una página pública (`/propuesta/:org/:id`) con la misma
+cuenta de la lámina, el reloj de lo que le queda a la oferta y dos formas de pago:
+tarjeta, hasta 12 meses sin intereses (Stripe Checkout), o transferencia.
+
+- **El precio es el resultado de la cuenta.** No hay producto en Stripe: el total
+  se calcula en el servidor (`netlify/functions/lib/propuesta.js`) con el
+  arranque, los extras vigentes y el IVA, a la hora en que se abre el pago.
+- **Quien da la demo es el asesor.** Se elige en «Quién da la demo» al preparar.
+  La propuesta queda a su nombre, su WhatsApp va en la página y a él le caen las
+  tareas: el WhatsApp del día siguiente y una llamada seis horas antes de que
+  venza.
+- **El pago.** Con tarjeta se marca pagada sola (`stripe-webhook`); por
+  transferencia, el equipo lo confirma en la ficha del médico, en Prospección, con
+  «Llegó su transferencia». Se cobra la cuenta de la hora en que pidió los datos
+  de transferencia: si los pidió en plazo, conserva el descuento. En los dos
+  casos se cancelan sus tareas pendientes, queda «agéndele el arranque» y la
+  ficha y la lista de médicos dicen «Pagó» (`lib/propuestaPago.js`).
+- **La factura.** En la página, «Quiero factura»: el médico pone RFC, razón
+  social, régimen, código postal, uso del CFDI y correo. Si ya pagó, se timbra en
+  ese momento con Facturapi; si no, al pagar. Forma de pago 04 con tarjeta y 03
+  con transferencia. Con la llave de prueba se timbra sin enviar el correo.
+
+La oferta vigente vive en `src/features/demo/ofertaVigente.js`: hoy es la página
+web completa de Oh My Site!, empresa hermana, incluida con Consultoría y a mitad
+de precio con Implementación, por 72 horas desde que termina la llamada.
 
 ## La cuenta de demo
 
@@ -89,9 +118,10 @@ del interruptor está «Presentar», que abre `/presentar` en otra pestaña:
 
 - **La pestaña de quien presenta** trae el guion del momento en curso, ya con el
   trato y el consultorio del médico. Los datos se traen pegando el enlace de su
-  invitación (Prospección vive en otra cuenta) o se llenan a mano. Ahí se anotan
-  las respuestas de la conversación, se marca la fase y se eligen el arranque, el
-  plan y la fecha.
+  invitación (Prospección vive en otra cuenta) o se llenan a mano, junto con
+  quién da la demo. Ahí se anotan las respuestas de la conversación, se marca la
+  fase, se eligen el arranque, el plan y la fecha, se marca la oferta vigente y,
+  al colgar, se crea la propuesta.
 - **La pestaña que se comparte** es la app con el modo demo. En los momentos de
   conversación muestra láminas a pantalla completa y en el demo pasa sola a las
   pantallas reales. Las dos pestañas avanzan juntas.

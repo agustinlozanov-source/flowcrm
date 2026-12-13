@@ -8,6 +8,7 @@ const Stripe = require('stripe')
 const { medirOrg } = require('./lib/consumo')
 const { periodoDeFactura, periodoDeSuscripcion, cicloDeFactura, cicloDeSuscripcion, excedenteDeFactura } = require('./lib/periodoStripe')
 const facturacion = require('./lib/facturacion')
+const { marcarPagada } = require('./lib/propuestaPago')
 const admin = require('firebase-admin')
 const { credencial } = require('./lib/credencial')
 
@@ -336,36 +337,16 @@ exports.handler = async (event) => {
       // ── Checkout completed → suscripción activa ───────────────────────────
       case 'checkout.session.completed': {
         // Una propuesta de cierre pagada con tarjeta (propuesta-pagar.js).
+        // Se registra con la cuenta con la que se abrió el pago, aunque el
+        // aviso llegue después de que venza la oferta.
         if (data.metadata?.propuestaId) {
           const { propuestaId, propuestaOrg } = data.metadata
-          const refProp = db.collection('organizations').doc(propuestaOrg).collection('propuestas').doc(propuestaId)
-          await refProp.update({
-            pago: {
-              estado: data.payment_status === 'paid' ? 'pagada' : 'procesando',
-              metodo: 'tarjeta',
-              monto: (data.amount_total || 0) / 100,
-              sesion: data.id,
-              pagadaEn: admin.firestore.FieldValue.serverTimestamp(),
-            },
+          if (data.payment_status !== 'paid') break
+          const prop = (await db.collection('organizations').doc(propuestaOrg).collection('propuestas').doc(propuestaId).get()).data() || {}
+          await marcarPagada(db, propuestaOrg, propuestaId, {
+            metodo: 'tarjeta', monto: (data.amount_total || 0) / 100, sesion: data.id,
+            cuenta: prop.pago?.sesiones?.[data.id]?.cuenta || null, calculadaEn: prop.pago?.sesiones?.[data.id]?.en || Date.now(),
           })
-          // A quien cerró: lo pendiente de esa propuesta ya no hace falta, y
-          // le toca agendar el arranque.
-          const prop = (await refProp.get()).data() || {}
-          if (data.payment_status === 'paid' && prop.leadId) {
-            const acts = db.collection('organizations').doc(propuestaOrg).collection('leads').doc(prop.leadId).collection('activities')
-            const pendientes = await acts.where('propuestaId', '==', propuestaId).get()
-            await Promise.all(pendientes.docs.filter(d => d.data().estado === 'pendiente')
-              .map(d => d.ref.update({ estado: 'cancelada', cerradaPor: 'pago', editedAt: admin.firestore.FieldValue.serverTimestamp() })))
-            const lead = (await db.collection('organizations').doc(propuestaOrg).collection('leads').doc(prop.leadId).get()).data() || {}
-            await acts.doc(`prop_${propuestaId}_pagada`).set({
-              orgId: propuestaOrg, leadId: prop.leadId, leadNombre: lead.name || lead.nombre || prop.medico?.nombre || '', pipelineId: lead.pipelineId || null, opportunityId: null,
-              tipo: 'whatsapp', estado: 'pendiente', occurredAt: null, dueAt: admin.firestore.Timestamp.now(),
-              resumen: `Pagó su propuesta ${prop.codigo} con tarjeta: agéndele el arranque`,
-              ownerUid: prop.cierra?.uid || lead.assignedTo || null, ownerNombre: prop.cierra?.nombre || '',
-              createdAt: admin.firestore.FieldValue.serverTimestamp(), createdByUid: null, createdByNombre: '',
-              origen: 'propuesta', motivo: 'pagada', prospectoId: prop.prospectoId || null, propuestaId,
-            })
-          }
           break
         }
 

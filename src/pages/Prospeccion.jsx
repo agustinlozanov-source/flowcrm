@@ -21,6 +21,7 @@ import Atencion from '@/features/prospeccion/Atencion'
 import FotoMedico from '@/features/prospeccion/FotoMedico'
 import CompletarGoogle from '@/features/prospeccion/CompletarGoogle'
 import LineaTelefono from '@/features/prospeccion/LineaTelefono'
+import PropuestaMedico, { EtiquetaPropuesta } from '@/features/prospeccion/PropuestaMedico'
 import { subirFotoPersona } from '@/lib/fotoPersona'
 import { atencionDe, duracion, nivelNecesidad } from '@/lib/atencion'
 import { PROMPT_DOCTORALIA, promptSep, sinCedula } from '@/lib/promptsProspeccion'
@@ -408,6 +409,7 @@ export default function Prospeccion() {
                       <EstadoInvitacion orgId={orgId} uid={user?.uid} inv={invitaciones[p.id]} prospecto={{ ...p, especialidadNombre: nombreEsp(p.especialidad) }} />
                       <Interes inv={invitaciones[p.id]} />
                       <FormaDe inv={invitaciones[p.id]} />
+                      <EtiquetaPropuesta p={p} />
                     </div>
                   )}
                 </td>
@@ -705,6 +707,8 @@ function Ficha({ orgId, uid, members, ajustes, especialidades, ciudades, embudos
             </button>
           </section>
         )}
+
+        {!nuevo && <PropuestaMedico orgId={orgId} prospectoId={prospecto.id} />}
 
         {!nuevo && (
           <section className="rounded-card border border-border bg-surface-2 px-4 py-3">

@@ -15,10 +15,11 @@ import { useParams, useSearchParams } from 'react-router-dom'
 import { onAuthStateChanged } from 'firebase/auth'
 import {
   BadgePercent, Building2, CalendarCheck, Check, Clock, Compass, Copy, CreditCard,
-  Gift, Globe, Lock, MessageCircle, PartyPopper, Plus, Receipt, Repeat, Wrench,
+  FileText, Gift, Globe, Lock, MessageCircle, PartyPopper, Plus, Receipt, Repeat, Wrench,
 } from 'lucide-react'
 import { auth } from '@/lib/firebase'
 import { waLink } from '@/lib/invitacion'
+import { REGIMENES, USOS_CFDI, rfcValido, normalizarRfc } from '@/lib/fiscal'
 import './propuesta.css'
 
 // Los mismos datos de transferencia que en agustinlozano.com.
@@ -62,6 +63,71 @@ function Copiar({ valor, etiqueta }) {
     }}>
       {listo ? <Check size={16} /> : <Copy size={16} />}
     </button>
+  )
+}
+
+/* Los datos para su factura. Los copia de su Constancia de Situación Fiscal:
+ * en CFDI 4.0 tienen que coincidir exactamente con lo que tiene el SAT, o el
+ * timbrado se rechaza. Si ya pagó, la factura sale en ese momento; si no, al
+ * pagar. */
+function Factura({ orgId, id, estado, pagada, alListo }) {
+  const [abierta, setAbierta] = useState(false)
+  const [f, setF] = useState({ rfc: '', razonSocial: '', regimen: '', cp: '', usoCfdi: 'G03', correo: '' })
+  const [enviando, setEnviando] = useState(false)
+  const [resultado, setResultado] = useState(null)
+  const campo = (k) => (e) => setF(x => ({ ...x, [k]: e.target.value }))
+  const listo = rfcValido(normalizarRfc(f.rfc)) && f.razonSocial.trim() && f.regimen && /^\d{5}$/.test(f.cp) && /\S+@\S+\.\S+/.test(f.correo)
+  const mandar = async (e) => {
+    e.preventDefault()
+    setEnviando(true)
+    setResultado(null)
+    try {
+      const r = await fetch('/.netlify/functions/propuesta', { method: 'POST', body: JSON.stringify({ accion: 'fiscal', o: orgId, i: id, fiscal: f, correo: f.correo }) })
+      const d = await r.json()
+      if (!r.ok) throw new Error(d.error)
+      setResultado(d)
+      alListo?.(d.factura)
+      if (d.factura !== 'error') setAbierta(false)
+    } catch (err) {
+      setResultado({ factura: 'error', motivo: err.message })
+    } finally {
+      setEnviando(false)
+    }
+  }
+  const final = resultado?.factura || estado
+  return (
+    <section className="pp-factura">
+      <h2><FileText size={22} /> Factura</h2>
+      {final === 'timbrada' && <p className="pp-factura__ok"><Check size={16} /> Su factura ya salió y le llega por correo, con PDF y XML.</p>}
+      {final === 'al-pagar' && <p className="pp-factura__ok"><Check size={16} /> Tenemos sus datos: su factura sale sola {pagada ? 'en unos minutos' : 'en cuanto se acredite su pago'}.</p>}
+      {final === 'error' && <p className="pp-factura__error">No se pudo timbrar: {resultado?.motivo || 'revise sus datos'}. Corríjalos y vuelva a intentarlo, o escríbale a su asesor.</p>}
+      {final !== 'timbrada' && !abierta && (
+        <button type="button" className="pp-btn pp-btn--claro" onClick={() => setAbierta(true)}>
+          {final ? 'Cambiar mis datos de facturación' : 'Quiero factura'}
+        </button>
+      )}
+      {abierta && (
+        <form className="pp-form" onSubmit={mandar}>
+          <p>Cópielos de su Constancia de Situación Fiscal: tienen que coincidir con el SAT.</p>
+          <label><span>RFC</span><input value={f.rfc} onChange={campo('rfc')} autoCapitalize="characters" placeholder="LORA800101ABC" /></label>
+          <label><span>Razón social o nombre</span><input value={f.razonSocial} onChange={campo('razonSocial')} placeholder="Como aparece en su Constancia, sin «S.A. de C.V.»" /></label>
+          <label><span>Régimen fiscal</span>
+            <select value={f.regimen} onChange={campo('regimen')}>
+              <option value="">Elija su régimen</option>
+              {REGIMENES.map(r => <option key={r.clave} value={r.clave}>{r.clave} · {r.nombre}</option>)}
+            </select>
+          </label>
+          <label><span>Código postal fiscal</span><input value={f.cp} onChange={campo('cp')} inputMode="numeric" maxLength={5} placeholder="64000" /></label>
+          <label><span>Uso del CFDI</span>
+            <select value={f.usoCfdi} onChange={campo('usoCfdi')}>
+              {USOS_CFDI.filter(u => u.clave !== 'CP01').map(u => <option key={u.clave} value={u.clave}>{u.clave} · {u.nombre}</option>)}
+            </select>
+          </label>
+          <label><span>Correo para recibirla</span><input type="email" value={f.correo} onChange={campo('correo')} placeholder="contabilidad@suconsultorio.com" /></label>
+          <button type="submit" className="pp-btn" disabled={!listo || enviando}>{enviando ? 'Guardando…' : pagada ? 'Hacer mi factura' : 'Guardar mis datos'}</button>
+        </form>
+      )}
+    </section>
   )
 }
 
@@ -249,6 +315,8 @@ export default function PropuestaPublica() {
           </div>
         </section>
       )}
+
+      <Factura orgId={orgId} id={id} estado={p.factura} pagada={p.pagada} alListo={(factura) => setP(x => ({ ...x, factura }))} />
 
       <footer className="pp-pie">
         <a className="pp-asesor" href={waLink(wa, `Hola${asesor?.nombre ? ` ${asesor.nombre.split(' ')[0]}` : ''}, tengo una duda sobre mi propuesta ${p.codigo}.`)} target="_blank" rel="noreferrer" onClick={() => contar('asesor')}>

@@ -361,19 +361,21 @@ export const PASOS = [
       ['dice', d => d.extras.map(e => e.dice).join(' ') || '[Hoy no hay extras vigentes: pasa directo al cierre.]'],
       ['control', 'extras'],
       ['control', 'arranque'],
-      ['dice', d => `Lo único es que esto tiene fecha: aplica si decide en las próximas ${VIGENCIA_HORAS} horas, es decir, hasta el ${d.vence}. Aquí ve lo que paga y lo que se ahorra.`],
+      ['dice', d => `Lo único es que esto tiene fecha: aplica si decide en las próximas ${VIGENCIA_HORAS} horas, es decir, hasta el ${conPunto(d.vence)} Aquí ve lo que paga y lo que se ahorra.`],
       ['control', 'plazo'],
       ['dice', '¿Le parece si lo dejamos agendado?'],
       ['hace', 'Si dice que lo quiere pensar:'],
-      ['dice', d => `Claro, es una decisión importante. Le mando por WhatsApp su propuesta con todo esto y la fecha. ¿Qué le gustaría revisar? Si le parece, lo platicamos el [día] a las [hora], antes del ${d.vence}. ¿Prefiere que le llame o que le escriba?`],
+      ['dice', d => `Claro, es una decisión importante. Le mando por WhatsApp su propuesta con todo esto y la fecha. ¿Qué le gustaría revisar? Si le parece, lo platicamos el [día] a las [hora], antes del ${conPunto(d.vence)} ¿Prefiere que le llame o que le escriba?`],
       ['hace', 'Al colgar, crea su propuesta y mándasela por WhatsApp. Ahí ve la misma cuenta, cuánto le queda a la oferta y cómo pagar: con tarjeta, hasta 12 meses sin intereses, o por transferencia.'],
       ['control', 'enviar'],
-      ['hace', 'Después registra en Reuniones cómo quedó la demo. La llamada o el mensaje que acordaron queda como actividad, con su fecha, antes de que venza la oferta.'],
+      ['hace', 'Al crearla te quedan dos tareas en Actividad, a tu nombre: su WhatsApp de mañana y una llamada seis horas antes de que venza. Si paga, se cancelan solas y te queda «agéndele el arranque». Después registra en Reuniones cómo quedó la demo.'],
     ],
   },
 ]
 
 function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1) }
+/** «11:32 a.m.» ya trae su punto: no se le pone otro. */
+function conPunto(s) { return String(s).endsWith('.') ? s : `${s}.` }
 
 /** El primer paso de cada momento, para saltar desde la lista. */
 export const inicioDe = (momento) => PASOS.findIndex(p => p.momento === momento)
