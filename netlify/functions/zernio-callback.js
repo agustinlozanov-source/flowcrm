@@ -15,5 +15,7 @@ exports.handler = async (event) => {
     ? `${platform}=connected`
     : `${platform}=error&msg=${encodeURIComponent((p.error_message || p.error || '').slice(0, 120))}`
 
-  return { statusCode: 302, headers: { Location: `${base}/settings?${qs}` }, body: '' }
+  // Lo que se conectó desde Trafficker vuelve a Trafficker, no a Ajustes.
+  const destino = p.vuelve === 'trafficker' ? 'trafficker' : 'settings'
+  return { statusCode: 302, headers: { Location: `${base}/${destino}?${qs}` }, body: '' }
 }

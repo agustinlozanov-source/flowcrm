@@ -66,6 +66,7 @@ export const PLATAFORMAS = [
     // Facebook penaliza la liga en el cuerpo del post. El primer comentario
     // sale igual de rápido y no le baja el alcance.
     aceptaPrimerComentario: true,
+    privadoPorComentario: true,
   },
   {
     id: 'instagram',
@@ -86,10 +87,53 @@ export const PLATAFORMAS = [
     // esperar, y enterarse del rechazo al final.
     exigeMedia: true,
     aceptaPrimerComentario: true,
+    privadoPorComentario: true,
+  },
+  {
+    id: 'linkedin',
+    nombre: 'LinkedIn',
+    /* LinkedIn no tiene reel ni historia por API: todo es publicación. Un
+     * carrusel de LinkedIn es un PDF, y por eso se acepta un PDF aquí y en
+     * ningún otro lado. */
+    formatos: [
+      { id: 'feed', nombre: 'Publicación', pista: 'Un PDF sale como carrusel que se desliza.' },
+    ],
+    topeTexto: 3000,
+    exigeMedia: false,
+    ligaClicable: true,
+    aceptaPrimerComentario: true,
+    /* LinkedIn no deja mandarle un privado a quien comenta. La regla del
+     * comentario ahí solo puede contestar en público. */
+    privadoPorComentario: false,
+    /* No se marca sola. En LinkedIn sale el carril de valor, y las piezas
+     * para médicos no van ahí: marcarla siempre las publicaría por descuido. */
+    marcadaPorOmision: false,
+    aceptaDocumento: true,
+    topeImagenes: 20,
   },
 ]
 
 export const plataforma = (id) => PLATAFORMAS.find(p => p.id === id) || null
+
+/* ── Qué archivos le tocan a cada red ───────────────────────────────── */
+
+export function tipoDeArchivo(mime = '') {
+  if (mime.startsWith('video/')) return 'video'
+  if (mime === 'application/pdf') return 'documento'
+  return 'imagen'
+}
+
+/* El mismo post lleva archivos distintos según la red.
+ *
+ * Un carrusel se sube dos veces a propósito: las imágenes para Facebook e
+ * Instagram, que no aceptan PDF, y el PDF para LinkedIn, donde es el único
+ * formato que se desliza. Si hay PDF, LinkedIn recibe solo el PDF; las demás
+ * redes nunca lo reciben. */
+export function mediaParaRed(plataformaId, media = []) {
+  const docs = media.filter(m => m.tipo === 'documento')
+  if (plataforma(plataformaId)?.aceptaDocumento && docs.length) return docs.slice(0, 1)
+  return media.filter(m => m.tipo !== 'documento')
+}
 
 /* ── Destinos: dónde cae quien le da clic ───────────────────────────── */
 
@@ -188,9 +232,14 @@ export function problemasDelPost(borrador = {}) {
 
   if (!elegidas.length) p.push('Elige al menos una red donde publicar.')
 
-  const hayMedia = (borrador.media || []).length > 0
-  const hayVideo = (borrador.media || []).some(m => m.tipo === 'video')
+  const todo = borrador.media || []
   const texto = String(borrador.contenido || '').trim()
+
+  const docs = todo.filter(m => m.tipo === 'documento')
+  if (docs.length > 1) p.push('Sube un solo PDF: LinkedIn publica uno por post.')
+  if (docs.length && !elegidas.some(d => plataforma(d.plataforma)?.aceptaDocumento)) {
+    p.push('El PDF solo sale en LinkedIn, y LinkedIn no está elegida.')
+  }
 
   for (const d of elegidas) {
     const plat = plataforma(d.plataforma)
@@ -198,6 +247,18 @@ export function problemasDelPost(borrador = {}) {
     if (!d.cuentaId) {
       p.push(`${plat.nombre} no tiene una cuenta conectada para publicar.`)
       continue
+    }
+    const suya = mediaParaRed(d.plataforma, todo)
+    const hayMedia = suya.length > 0
+    const hayVideo = suya.some(m => m.tipo === 'video')
+    if (plat.id === 'linkedin' && hayVideo && suya.length > 1) {
+      p.push('LinkedIn publica un solo video, sin fotos al lado.')
+    }
+    if (plat.topeImagenes && suya.filter(m => m.tipo === 'imagen').length > plat.topeImagenes) {
+      p.push(`${plat.nombre} acepta hasta ${plat.topeImagenes} imágenes por post.`)
+    }
+    if (!texto && !hayMedia && !plat.exigeMedia) {
+      p.push(`En ${plat.nombre} el post saldría vacío: escribe un texto o sube una foto o un video.`)
     }
     if (plat.exigeMedia && !hayMedia) {
       p.push(`${plat.nombre} no publica texto solo: sube una imagen o un video.`)
@@ -214,7 +275,7 @@ export function problemasDelPost(borrador = {}) {
     }
   }
 
-  if (!texto && !hayMedia) p.push('El post está vacío.')
+  if (!texto && !todo.length) p.push('El post está vacío.')
 
   const dest = DESTINOS.find(x => x.id === borrador.destino)
   if (dest?.pide && !ligaDeDestino({ ...borrador, codigo: borrador.codigo || 'XXXXX' })) {
@@ -372,6 +433,13 @@ export function mensajePrivado(regla, liga) {
   if (!base) return ''
   if (!liga || regla?.conLiga === false) return base
   return `${base}\n\n${liga}`
+}
+
+/** Las redes elegidas donde la regla no puede mandar el privado. */
+export function redesSinPrivado(destinos = []) {
+  return destinos
+    .filter(d => plataforma(d.plataforma) && !plataforma(d.plataforma).privadoPorComentario)
+    .map(d => plataforma(d.plataforma).nombre)
 }
 
 /** Qué le falta a la regla para poder encenderse. */

@@ -11,7 +11,7 @@
  */
 const admin = require('firebase-admin')
 const {
-  initDb, ensureProfile, ensureWebhook,
+  initDb, ensureProfile, ensureWebhook, zernioFetch, appUrl,
   listarCuentas, crearPost, cancelarPost, analiticasDePost,
 } = require('./lib/zernio')
 
@@ -19,6 +19,10 @@ const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8' }
 const responder = (codigo, cuerpo) => ({ statusCode: codigo, headers: JSON_HEADERS, body: JSON.stringify(cuerpo) })
 
 const COLECCION = 'trafficker_posts'
+
+/* Las redes donde Trafficker publica. Igual que la lista de la pantalla, en
+ * src/lib/trafficker.js. */
+const REDES = ['facebook', 'instagram', 'linkedin']
 
 exports.handler = async (event) => {
   if (event.httpMethod !== 'POST') return responder(405, { error: 'Solo POST' })
@@ -55,6 +59,7 @@ exports.handler = async (event) => {
 
   try {
     if (accion === 'cuentas') return await cuentas(db, orgId)
+    if (accion === 'conectar') return await conectar(db, orgId, datos)
     if (accion === 'publicar') return await publicar(db, orgId, datos, claims)
     if (accion === 'metricas') return await metricas(db, orgId, datos)
     if (accion === 'cancelar') return await cancelar(db, orgId, datos)
@@ -81,7 +86,8 @@ async function cuentas(db, orgId) {
     console.error('[trafficker] no se pudo completar el webhook:', e.message)
   }
 
-  const { cuentas: lista, descartadas, perfilEsperado, perfilesVistos, perfilCrudo } = await listarCuentas(profileId)
+  const { cuentas: lista, descartadas, perfilEsperado, perfilesVistos, perfilCrudo } =
+    await listarCuentas(profileId, REDES.join(','))
 
   /* El aviso solo cuando el filtro dejó la lista vacía habiendo cuentas: ahí
    * es cuando la pantalla mentiría diciendo que no hay nada conectado. */
@@ -94,7 +100,42 @@ async function cuentas(db, orgId) {
   return responder(200, { cuentas: lista, aviso })
 }
 
+/* ── Conectar una red ───────────────────────────────────────────────── */
+
+/* Devuelve la pantalla de Zernio donde se conecta la red.
+ *
+ * Va aquí, detrás del token, y no en zernio-connect: esa función no comprueba
+ * quién llama, y conectar una red a la organización equivocada deja publicar
+ * en nombre de otro.
+ *
+ * En LinkedIn, esa pantalla deja elegir entre el perfil personal y las
+ * páginas de empresa que la persona administra. Flow Hub publica como página.
+ *
+ * Al volver, el callback manda a /trafficker y no a Ajustes. */
+async function conectar(db, orgId, { plataforma }) {
+  if (!REDES.includes(plataforma)) return responder(400, { error: 'Esa red no se publica desde Trafficker' })
+
+  const profileId = await ensureProfile(db, orgId)
+  try { await ensureWebhook() } catch (e) {
+    console.error('[trafficker] no se pudo completar el webhook:', e.message)
+  }
+
+  const redirectUrl = `${appUrl()}/.netlify/functions/zernio-callback?ch=${plataforma}&vuelve=trafficker`
+  const params = new URLSearchParams({ profileId, redirect_url: redirectUrl })
+  const r = await zernioFetch(`/connect/${plataforma}?${params}`)
+  if (!r.authUrl) throw new Error('Zernio no devolvió la pantalla para conectar')
+  return responder(200, { authUrl: r.authUrl })
+}
+
 /* ── Publicar ───────────────────────────────────────────────────────── */
+
+const TIPO_ZERNIO = { imagen: 'image', video: 'video', documento: 'document' }
+const itemDeMedia = (m) => ({ url: m.url, ...(TIPO_ZERNIO[m.tipo] ? { type: TIPO_ZERNIO[m.tipo] } : {}) })
+
+/* El título que LinkedIn le pone a un carrusel en PDF. Lo exige, y sin él
+ * Zernio usa el nombre del archivo tal cual, con guiones bajos y extensión. */
+const tituloDeDocumento = (m) =>
+  String(m?.nombre || 'Documento').replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim().slice(0, 100) || 'Documento'
 
 async function publicar(db, orgId, datos, claims) {
   const {
@@ -142,24 +183,32 @@ async function publicar(db, orgId, datos, claims) {
 
   const cuerpo = {
     ...(contenido.trim() ? { content: contenido } : {}),
-    ...(media.length ? { mediaItems: media.map(m => ({ url: m.url })) } : {}),
-    platforms: destinos.map(d => ({
-      platform: d.plataforma,
-      accountId: d.cuentaId,
-      ...(d.customContent ? { customContent: d.customContent } : {}),
-      ...(d.contentType || primerComentario
-        ? {
-            platformSpecificData: {
-              ...(d.contentType ? { contentType: d.contentType } : {}),
-              /* La historia no admite primer comentario: mandarlo ahí hace
-               * que Zernio rechace el post entero. */
-              ...(primerComentario && d.contentType !== 'story'
-                ? { firstComment: primerComentario }
-                : {}),
-            },
-          }
-        : {}),
-    })),
+    /* El PDF no va en la lista general: Facebook e Instagram lo rechazan. Viaja
+     * solo en los archivos propios de LinkedIn, más abajo. */
+    ...(media.some(m => m.tipo !== 'documento')
+      ? { mediaItems: media.filter(m => m.tipo !== 'documento').map(itemDeMedia) }
+      : {}),
+    platforms: destinos.map(d => {
+      /* Lo que le toca a esta red, según la pantalla. Solo cambia algo
+       * cuando trae un PDF: entonces LinkedIn recibe el PDF en vez de las
+       * fotos de la lista general. */
+      const suya = Array.isArray(d.media) ? d.media : null
+      const documento = suya?.find(m => m.tipo === 'documento')
+      const especifico = {
+        ...(d.contentType ? { contentType: d.contentType } : {}),
+        /* La historia no admite primer comentario: mandarlo ahí hace
+         * que Zernio rechace el post entero. */
+        ...(primerComentario && d.contentType !== 'story' ? { firstComment: primerComentario } : {}),
+        ...(documento && d.plataforma === 'linkedin' ? { documentTitle: tituloDeDocumento(documento) } : {}),
+      }
+      return {
+        platform: d.plataforma,
+        accountId: d.cuentaId,
+        ...(d.customContent ? { customContent: d.customContent } : {}),
+        ...(documento ? { customMedia: suya.map(itemDeMedia) } : {}),
+        ...(Object.keys(especifico).length ? { platformSpecificData: especifico } : {}),
+      }
+    }),
     scheduledFor: new Date(saleEn).toISOString(),
     ...(zonaHoraria ? { timezone: zonaHoraria } : {}),
     ...(tags.length ? { tags } : {}),
@@ -224,7 +273,7 @@ async function cancelar(db, orgId, { id }) {
   const p = snap.data()
 
   if (p.estado === 'publicado') {
-    return responder(400, { error: 'Ese post ya salió. Cancelarlo acá no lo borra de Facebook.' })
+    return responder(400, { error: 'Ese post ya salió. Cancelarlo acá no lo borra de la red.' })
   }
 
   if (p.zernioPostId) await cancelarPost(p.zernioPostId)

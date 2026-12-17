@@ -13,6 +13,9 @@ const { comentarioDispara, mensajePrivado } = require('./lib/reglaComentario')
 const profileIdOf = (p) => p.profileId || p.account?.profileId || p.profile?._id || null
 const accountIdOf = (p) => p.account?.id || p.account?.accountId || p.accountId || null
 const platformOf = (p) => p.account?.platform || p.platform || 'whatsapp'
+const CANALES_DE_MENSAJES = ['whatsapp', 'facebook', 'instagram', 'telegram']
+/* Solo Facebook e Instagram dejan mandarle un privado a quien comenta. */
+const CON_PRIVADO = ['facebook', 'instagram']
 // En WhatsApp el "username" de la cuenta es el número de teléfono.
 const phoneOf = (p) => p.account?.phoneNumber || p.phoneNumber || p.account?.username || null
 
@@ -341,8 +344,13 @@ exports.handler = async (event) => {
         const phone = phoneOf(payload)
         if (phone) data.assignedNumber = phone
         await ref.set({ [platform]: data }, { merge: true })
-        // En la org también, para poder resolverla desde los mensajes.
-        if (accountId) await db.collection('organizations').doc(orgId).update({ zernioAccountId: accountId })
+        /* En la org también, para poder resolverla desde los mensajes. Solo
+         * con los canales que reciben mensajes: LinkedIn solo publica, y si
+         * pisara este campo, los mensajes de WhatsApp de una org vieja dejarían
+         * de encontrar a quién pertenecen. */
+        if (accountId && CANALES_DE_MENSAJES.includes(platform)) {
+          await db.collection('organizations').doc(orgId).update({ zernioAccountId: accountId })
+        }
         console.log(`[zernio-webhook] ${platform} conectado para org ${orgId}`)
         break
       }
@@ -420,8 +428,13 @@ exports.handler = async (event) => {
          * gasta ese único disparo ni deja dos respuestas públicas. */
         if (!await claim(db, `com_${c.id}`, { event: 'comment.received', orgId })) break
 
-        const cuentaId = await cuentaDeCanal(db, orgId, platformOf(payload))
-        const privado = mensajePrivado(regla, p.liga)
+        /* La cuenta que publicó ESTE post, que es la que puede contestar.
+         * Una org con perfil personal y página de LinkedIn tiene dos, y el
+         * documento de integraciones guarda solo la última que se conectó. */
+        const red = platformOf(payload)
+        const cuentaId = (p.destinos || []).find(d => d.plataforma === red)?.cuentaId
+          || await cuentaDeCanal(db, orgId, red)
+        const privado = CON_PRIVADO.includes(red) ? mensajePrivado(regla, p.liga) : ''
 
         if (privado) {
           try {

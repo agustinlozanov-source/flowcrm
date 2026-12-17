@@ -14,7 +14,7 @@ import clsx from 'clsx'
 import toast from 'react-hot-toast'
 import {
   Plus, ChevronLeft, Megaphone, Image as ImagenIcon, Film, X, Loader2,
-  Link2, Copy, ExternalLink, BarChart3, Trash2, AlertTriangle, Users, MessageCircle,
+  Link2, Copy, ExternalLink, BarChart3, Trash2, AlertTriangle, Users, MessageCircle, FileText,
 } from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
 import { usePosts, useSubida, useCanales, llamar } from '@/features/trafficker/useTrafficker'
@@ -22,7 +22,7 @@ import {
   PLATAFORMAS, DESTINOS, ESTADOS, TEXTO_POR_OMISION,
   generarCodigo, ligaDeDestino, textoDeWhatsapp, problemasDelPost,
   tagsDePost, cuandoSale, contentTypeDeFormato, nombreEstado, plataforma,
-  textoParaRed, redesSinLiga, mismoNumero,
+  textoParaRed, redesSinLiga, mismoNumero, mediaParaRed, redesSinPrivado,
   REGLA_VACIA, comentarioDispara, mensajePrivado, problemasDeRegla,
 } from '@/lib/trafficker'
 
@@ -96,6 +96,21 @@ function Redactor({ orgId, cuentas, numeroWhatsapp, onVolver, onListo }) {
 
   const { subir, progreso } = useSubida(orgId)
 
+  /* Conectar una red sin salir a Ajustes. Zernio muestra su propia pantalla
+   * —en LinkedIn ahí se elige entre el perfil personal y la página de la
+   * empresa— y regresa aquí mismo. */
+  const [conectando, setConectando] = useState(null)
+  const conectar = async (platId) => {
+    setConectando(platId)
+    try {
+      const r = await llamar({ accion: 'conectar', orgId, plataforma: platId })
+      window.location.href = r.authUrl
+    } catch (e) {
+      toast.error(e.message)
+      setConectando(null)
+    }
+  }
+
   /* El código se genera UNA vez, al abrir el redactor, y no al publicar.
    * Así se puede enseñar la liga completa antes de que salga: quien escribe
    * ve exactamente lo que va a recibir la gente. */
@@ -123,7 +138,7 @@ function Redactor({ orgId, cuentas, numeroWhatsapp, onVolver, onListo }) {
     yaElegidas.current = true
     const inicial = {}
     for (const [platId, lista] of Object.entries(porPlataforma)) {
-      if (!plataforma(platId)) continue
+      if (!plataforma(platId) || plataforma(platId).marcadaPorOmision === false) continue
       inicial[platId] = { cuentaId: lista[0].id, formato: plataforma(platId).formatos[0].id }
     }
     setElegidas(inicial)
@@ -194,6 +209,7 @@ function Redactor({ orgId, cuentas, numeroWhatsapp, onVolver, onListo }) {
       const conTexto = destinos.map(d => ({
         ...d,
         customContent: textoParaRed(d.plataforma, contenido, liga, vaAlComentario),
+        media: mediaParaRed(d.plataforma, media),
       }))
 
       const saleEn = cuandoSale({ cuando, programadoPara })
@@ -243,8 +259,8 @@ function Redactor({ orgId, cuentas, numeroWhatsapp, onVolver, onListo }) {
 
       {sinCuentas && (
         <Aviso>
-          Esta organización todavía no tiene ninguna red conectada. Se conectan en
-          <strong> Ajustes → Canales</strong>, y desde ahí vuelven acá solas.
+          Esta organización todavía no tiene ninguna red conectada. Conéctalas abajo,
+          en <strong>Dónde sale</strong>: cada una abre su propia pantalla y vuelve aquí.
         </Aviso>
       )}
 
@@ -260,7 +276,7 @@ function Redactor({ orgId, cuentas, numeroWhatsapp, onVolver, onListo }) {
         />
 
         <div className="flex flex-wrap items-center gap-2">
-          <input ref={entrada} type="file" accept="image/*,video/*" multiple onChange={agregarArchivos} className="hidden" />
+          <input ref={entrada} type="file" accept="image/*,video/*,application/pdf" multiple onChange={agregarArchivos} className="hidden" />
           <button
             onClick={() => entrada.current?.click()}
             disabled={progreso !== null}
@@ -268,11 +284,11 @@ function Redactor({ orgId, cuentas, numeroWhatsapp, onVolver, onListo }) {
           >
             {progreso !== null
               ? <><Loader2 size={14} className="animate-spin" /> Subiendo {progreso}%</>
-              : <><ImagenIcon size={14} /> Agregar foto o video</>}
+              : <><ImagenIcon size={14} /> Agregar foto, video o PDF</>}
           </button>
           {media.map((m, i) => (
             <span key={m.url} className="flex items-center gap-1.5 rounded-[8px] border border-black/[0.1] bg-surface-2 px-2.5 py-1.5 text-[12px] text-secondary">
-              {m.tipo === 'video' ? <Film size={13} /> : <ImagenIcon size={13} />}
+              {m.tipo === 'video' ? <Film size={13} /> : m.tipo === 'documento' ? <FileText size={13} /> : <ImagenIcon size={13} />}
               <span className="max-w-[160px] truncate">{m.nombre}</span>
               <button onClick={() => setMedia(media.filter((_, n) => n !== i))} className="text-tertiary hover:text-primary">
                 <X size={13} />
@@ -280,6 +296,12 @@ function Redactor({ orgId, cuentas, numeroWhatsapp, onVolver, onListo }) {
             </span>
           ))}
         </div>
+        {media.some(m => m.tipo === 'documento') && (
+          <p className="text-[11.5px] leading-relaxed text-tertiary">
+            El PDF sale solo en LinkedIn, como carrusel. Facebook e Instagram reciben las
+            fotos o el video; si es un carrusel, súbelo también en imágenes.
+          </p>
+        )}
       </section>
 
       {/* ── Dónde sale ── */}
@@ -302,6 +324,16 @@ function Redactor({ orgId, cuentas, numeroWhatsapp, onVolver, onListo }) {
                   <span className="text-[13.5px] font-semibold text-primary">{p.nombre}</span>
                   {!disponibles.length && <span className="text-[12px] text-tertiary">— sin conectar</span>}
                 </label>
+                {!disponibles.length && (
+                  <button
+                    onClick={() => conectar(p.id)}
+                    disabled={conectando !== null}
+                    className="ml-7 flex w-fit items-center gap-1.5 rounded-[8px] border border-black/[0.1] px-3 py-1.5 text-[12.5px] font-semibold text-secondary transition-colors hover:text-primary disabled:opacity-50"
+                  >
+                    {conectando === p.id ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
+                    Conectar {p.nombre}
+                  </button>
+                )}
 
                 {activa && (
                   <div className="flex flex-wrap items-center gap-2 pl-7">
@@ -437,8 +469,8 @@ function Redactor({ orgId, cuentas, numeroWhatsapp, onVolver, onListo }) {
               className={claseCampo}
             />
             <p className="text-[11.5px] leading-relaxed text-tertiary">
-              Facebook le baja el alcance a lo que lleva liga en el cuerpo. Si escribes acá,
-              la liga se va al primer comentario, que sale al mismo tiempo.
+              Facebook y LinkedIn le bajan el alcance a lo que lleva liga en el cuerpo. Si
+              escribes acá, la liga se va al primer comentario, que sale al mismo tiempo.
             </p>
           </div>
         )}
@@ -531,6 +563,13 @@ function Redactor({ orgId, cuentas, numeroWhatsapp, onVolver, onListo }) {
                 </pre>
               )}
             </div>
+
+            {redesSinPrivado(destinos).length > 0 && (
+              <Aviso>
+                En {redesSinPrivado(destinos).join(' y ')} no se puede mandar privado a quien
+                comenta. Ahí solo sale la respuesta pública, si la escribes.
+              </Aviso>
+            )}
 
             <Aviso>
               Meta deja <strong>un privado por comentario</strong>, y solo dentro de los 7 días.
@@ -775,6 +814,17 @@ export default function Trafficker() {
   const [cuentas, setCuentas] = useState([])
   const [cuentasError, setCuentasError] = useState(null)
 
+  /* De regreso de conectar una red, Zernio deja el resultado en la URL. */
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search)
+    const nombres = { facebook: 'Facebook', instagram: 'Instagram', linkedin: 'LinkedIn' }
+    for (const [k, nombre] of Object.entries(nombres)) {
+      if (q.get(k) === 'connected') toast.success(`${nombre} conectado`)
+      if (q.get(k) === 'error') toast.error(`${nombre}: ${q.get('msg') || 'no se pudo conectar'}`)
+    }
+    if ([...q.keys()].some(k => k in nombres)) window.history.replaceState(null, '', window.location.pathname)
+  }, [])
+
   useEffect(() => {
     if (!orgId) return
     llamar({ accion: 'cuentas', orgId })
@@ -825,7 +875,7 @@ export default function Trafficker() {
           <Megaphone size={26} className="text-tertiary" />
           <div className="text-[14px] font-semibold text-primary">Todavía no hay posts</div>
           <p className="max-w-[420px] text-[12.5px] leading-relaxed text-tertiary">
-            Escribe uno y publícalo a Facebook o Instagram. Cada post lleva su liga con un
+            Escribe uno y publícalo a Facebook, Instagram o LinkedIn. Cada post lleva su liga con un
             código adentro, y acá vas a ver cuántos leads trajo.
           </p>
         </div>

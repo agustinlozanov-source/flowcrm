@@ -11,6 +11,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { collection, doc, onSnapshot, orderBy, query, limit } from 'firebase/firestore'
 import { ref as storageRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage'
 import { db, storage, auth } from '@/lib/firebase'
+import { tipoDeArchivo } from '@/lib/trafficker'
 
 const TOPE = 200
 
@@ -112,7 +113,7 @@ export function useSubida(orgId) {
     return {
       url,
       nombre: archivo.name,
-      tipo: archivo.type.startsWith('video/') ? 'video' : 'imagen',
+      tipo: tipoDeArchivo(archivo.type),
       peso: archivo.size,
     }
   }, [orgId])
